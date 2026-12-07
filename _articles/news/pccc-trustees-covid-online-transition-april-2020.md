@@ -10,7 +10,7 @@ homepage_priority: Normal
 tags: "COVID-19, Board of Trustees"
 correction: "The version of this article first published on the paper's previous website said the meeting took place on Tuesday, April 27. April 27, 2020, was a Monday, and the story was published the next morning."
 ---
-*Originally published in Visions on April 28, 2020. Moved from the paper's previous website in December 2026. This story describes plans at the start of the COVID-19 pandemic; Dr. Steven M. Rose, PCCC's president since 1996, [died in March 2026](/pages/article?section=news&slug=pccc-president-dr-steven-rose-passes-away).*
+*Originally published in Visions on April 28, 2020. Moved from the paper's previous website in December 2026. This story describes plans at the start of the COVID-19 pandemic. Dr. Steven M. Rose was PCCC's president from 1996 until he [died in March 2026](/pages/article?section=news&slug=pccc-president-dr-steven-rose-passes-away).*
 
 On Monday, April 27, at 7 p.m., the PCCC Board of Trustees met over Zoom to discuss the steps PCCC has taken in the wake of COVID-19 and the mandatory quarantine. The meeting was livestreamed on YouTube so the public could follow it.
 

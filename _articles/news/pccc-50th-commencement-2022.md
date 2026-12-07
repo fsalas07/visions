@@ -9,7 +9,7 @@ image_caption: "Graduates take their seats in front of flags representing their 
 homepage_priority: Normal
 tags: "commencement"
 ---
-*Originally published in Visions on June 16, 2022. Moved from the paper's previous website in December 2026. Dr. Steven M. Rose, quoted here, was PCCC's president from 1996 until he [died in March 2026](/pages/article?section=news&slug=pccc-president-dr-steven-rose-passes-away).*
+*Originally published in Visions on June 16, 2022. Moved from the paper's previous website in December 2026. Dr. Steven M. Rose was PCCC's president from 1996 until he [died in March 2026](/pages/article?section=news&slug=pccc-president-dr-steven-rose-passes-away).*
 
 After two years of watching graduates online from afar because of the pandemic, Passaic County Community College was happy to return to an in-person celebration on Monday, June 13, 2022, for its 50th annual commencement.
 

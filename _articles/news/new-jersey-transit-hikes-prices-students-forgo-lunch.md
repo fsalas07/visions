@@ -5,9 +5,9 @@ date: 2025-12-16T13:01:00.000-05:00
 summary: "After NJ Transit's 15% fare increase in 2024, PCCC students describe late buses, missed class and, for one former student, a week of walking an hour each way to school."
 image: /assets/images/55caa8_0b132443115a4f67b85105218ccbd4fd~mv2.avif
 tags: "affordability"
-correction: "An earlier version of this article described NJ Transit as the state's only local bus and train option and said the fare increases were an attempt to become profitable. Other public and private carriers also operate in New Jersey, and NJ Transit said the 2024 increase was needed to close a budget gap. The headline has also been changed to reflect the reporting."
+correction: "An earlier version of this article described NJ Transit as the state's only local bus and train option and said the fare increases were an attempt to become profitable. Other public and private carriers also operate in New Jersey, and NJ Transit said the 2024 increase was needed to close a budget gap. The headline has also been changed to reflect the reporting. The byline has been restored to Diane Wikow, as it appeared on the paper's previous website."
 ---
-225 million trips occur on New Jersey Transit every year, acting as the state’s primary public bus and rail operator. It aims to bring passengers from point A to point B in a timely manner. Or at least, it tries to: decaying infrastructure and limitations from the past have a chokehold on New Jersey’s railroad infrastructure. 
+225 million trips occur on New Jersey Transit every year, acting as the state’s primary public bus and rail operator. It aims to bring passengers from point A to point B in a timely manner. Or at least, it tries to: decaying infrastructure and limitations from the past have a chokehold on New Jersey’s railroad infrastructure.
 
 Further, NJ Transit’s bus network is limited by a lack of bus-specific infrastructure, such as HOV lanes, and aging additions to local route networks. To close a budget gap, NJ Transit has implemented fare increases (https://www.njtransit.com/hearing) that could affect the way that PCCC students commute to their classes.
 

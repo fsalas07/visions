@@ -32,6 +32,6 @@ Once the students were finished, I asked Mira about one piece in particular: a s
 
 Moved by my connection to the piece and by the number of students interested in his work, Mira shared his gratitude. "It's good that one can be recognized by his work while being alive" he said, adding, "While it's not an art gallery in New York, we all start somewhere and being humble is what brings better opportunities in life."
 
-Several faculty members also spoke with Mira about buying his work, as I had done with "Sadness" after our brief conversation. Professor Miryam Rinkerman, head of the English Language Studies department, found a personal connection: she bought a painting filled with flags because, as she put it, it "represented what she and her department were all about".
+Several faculty members also spoke with Mira about buying his work, as I had done with *Sadness* after our brief conversation. Professor Miryam Rinkerman, head of the English Language Studies department, found a personal connection: she bought a painting filled with flags because it represented what she and her department were all about.
 
 Over the evening, between 20 and 35 guests came and went. The members of Viva Vallenato Cumbia wore traditional sombreros vueltiaos, the cafeteria staff kept the cheese, beef and chicken empanadas coming, and before long many guests, PCCC faculty among them, were dancing.
