@@ -2,7 +2,7 @@
 title: "\"We Re-lit a Fire\": Women's Volleyball Returns Strong"
 author: Cristy Villasante
 date: 2025-10-29T14:02:00.000-04:00
-summary: The Women's Volleyball Team finally returns!
+summary: "The women’s volleyball team returns."
 image: /assets/images/volley.avif
 tags: "athletics"
 ---

@@ -3,11 +3,7 @@ title: Human Service Majors Shouldering Campus Emotional Burdens
 author: Shinika Riley
 author_role: Features Editor
 date: 2026-10-06T16:43:00.000-04:00
-summary: "Students in social work, nursing, and psychology tend to become their
-  peers default crisis line, the advice givers, their wellness centers, while
-  being unlicensed and overwhelemed themselves. It is important to urge clearer
-  boundaries, and guide them to look at campus resources Passaic County
-  Community College (PCCC) offers which are meant to relieve the strain.  "
+summary: "Peers often turn to students in social work, nursing and psychology for emotional support. The article explores how that responsibility can overwhelm students and points them to campus resources."
 image: /assets/images/screenshot-2026-10-06-at-4.43.57 pm.png
 homepage_priority: Normal
 tags: "mental health, student life"

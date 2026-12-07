@@ -2,7 +2,7 @@
 title: PCCC President Dr. Steven Rose Passes Away
 author: Johanna Foudy
 date: 2026-05-05T03:25:00.000-04:00
-summary: The President of PCCC, Steven Rose, has passed away,
+summary: "PCCC President Dr. Steven Rose has died."
 image: /assets/images/55caa8_ca84a065685c40d5b065e1490d2bb3f3~mv2.avif
 tags: "college presidency"
 ---

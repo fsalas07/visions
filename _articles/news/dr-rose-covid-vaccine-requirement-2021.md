@@ -3,7 +3,7 @@ title: "\"Delta Changed Things\": Dr. Rose on PCCC's Plan to Require Vaccines fo
 author: Richard DeSalvo
 author_role: "Wrote for Visions in 2021."
 date: 2021-11-03T20:48:00.000-04:00
-summary: "In fall 2021, PCCC's president explained the planned vaccine requirement for in-person classes, the $150 vaccine incentive, concurrent Zoom-and-classroom courses and free weekly testing."
+summary: "In fall 2021, PCCC President Steven M. Rose discussed a proposed COVID-19 vaccination requirement for in-person classes in spring 2022. He also described a $150 vaccination incentive for students, courses that would meet in person and on Zoom at the same time, and free weekly testing."
 image: ""
 homepage_priority: Normal
 tags: "COVID-19"

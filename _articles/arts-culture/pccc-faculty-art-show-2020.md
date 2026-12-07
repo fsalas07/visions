@@ -3,7 +3,7 @@ title: "PCCC Faculty Show Their Own Art in the Broadway Lobby"
 author: Visions
 author_role: "Originally published without a byline."
 date: 2020-01-31T12:02:00.000-05:00
-summary: "In spring 2020, PCCC faculty members exhibited their own work in the Broadway lobby for the first time, from digital art and photography to papier-mache sculpture and monoprints."
+summary: "In spring 2020, PCCC faculty members exhibited their own work in the Broadway lobby for the first time, from digital art and photography to papier-mâché sculpture and monoprints."
 image: /assets/images/faculty-art-show-2020.jpg
 image_caption: "At the faculty art show in the Broadway lobby, spring 2020."
 homepage_priority: Normal

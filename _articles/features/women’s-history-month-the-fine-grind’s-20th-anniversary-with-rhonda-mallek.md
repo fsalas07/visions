@@ -2,7 +2,7 @@
 title: "Women’s History Month: The Fine Grind’s 20th Anniversary with Rhonda Mallek"
 author: Jadelyn Villa
 date: 2025-03-22T15:04:00.000-04:00
-summary: Documenting the 20th Anniversary of a local cafe!
+summary: "Documenting the 20th anniversary of a local café."
 image: /assets/images/55caa8_d6c708d4e8304407bb17efdc8661b162~mv2.avif
 tags: "Women's History Month"
 ---

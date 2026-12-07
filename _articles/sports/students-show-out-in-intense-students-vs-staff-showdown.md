@@ -2,7 +2,7 @@
 title: Students Show Out in Intense Students Vs. Staff Showdown
 author: Christopher Colon
 date: 2026-04-09T22:47:00.000-04:00
-summary: Students succeed in victory against Staff!
+summary: "Students defeat staff in a volleyball match."
 image: /assets/images/studentsvsstaff.png
 tags: "athletics, student life"
 ---
