@@ -5,6 +5,7 @@ author_role: "News Editor"
 date: 2026-10-09T12:00:00.000-04:00
 summary: "The Passaic County Community College women’s basketball team is still looking for students who are interested in joining the team this season."
 image: /assets/images/womens-basketball-team.jpg
+tags: "athletics"
 ---
 One of the biggest concerns that may prevent students from joining is scheduling. Many students have outside responsibilities, including work and family obligations, which can make it difficult to participate in sports. However, the athletics department wants students to know that there is some flexibility.
 

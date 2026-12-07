@@ -4,6 +4,7 @@ author: Jadelyn Villa
 date: 2025-03-22T15:04:00.000-04:00
 summary: Documenting the 20th Anniversary of a local cafe!
 image: /assets/images/55caa8_d6c708d4e8304407bb17efdc8661b162~mv2.avif
+tags: "Women's History Month"
 ---
 Just off Route 46 and a mile down from Willowbrook Mall, a strip of shops sits on Pompton Ave. From feminine aesthetics to nerdy collectibles to savory slices, Piazza Farnese serves as a nest of small businesses for the residents of Little Falls to flock to, located in the center of Lower Passaic County. It is here, nestled between bustling highways and hushed cliffs, where The Fine Grind houses hundreds of hungry cafe-goers every day.
 

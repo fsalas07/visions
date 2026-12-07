@@ -5,6 +5,7 @@ date: 2026-01-29T13:02:00.000-05:00
 summary: An update regarding the renovation of the library located in the
   entrance of PCCC.
 image: /assets/images/55caa8_bd2d35a39555420caa73327100dbe558~mv2.avif
+tags: "campus facilities"
 ---
 After several years in the making, the PCCC library renovation is nearly complete. Inspired by a visit to some other local college libraries in November 2021, the new learning commons, located adjacent to the cafeteria, provides students with easy access to the courtyard and main library. Sponsored by the family of former Federal Judge Bill Martini, the area is meant to foster a collaborative, social environment for all students. 
 

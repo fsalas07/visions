@@ -4,6 +4,7 @@ author: Cristy Villasante
 date: 2025-10-29T14:02:00.000-04:00
 summary: The Women's Volleyball Team finally returns!
 image: /assets/images/volley.avif
+tags: "athletics"
 ---
 At the beginning of the fall 2025 semester, the women's volleyball team marked a new beginning for the athlete’s department at Passaic County Community College. After a year without competition, the Panthers returned to the court with energy, determination, and a lot of motivation. Under the direction of head coach Savannah van den Berg and assistant coach Nicholas Fernandez, the team not only rebuilt their program but also gave a strong boost to their coaching careers, demonstrated by starting the season with a solid 3–0 record and ending just one win shy of the playoffs.
 

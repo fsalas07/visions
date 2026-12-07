@@ -4,6 +4,7 @@ author: Christopher Colon
 date: 2026-04-09T22:47:00.000-04:00
 summary: Students succeed in victory against Staff!
 image: /assets/images/studentsvsstaff.png
+tags: "athletics, student life"
 ---
 The gym was alive with energy as students and staff faced off in a competitive volleyball matchup. With about ten players on each side and a referee present, this was no casual game.
 

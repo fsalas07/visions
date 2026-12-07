@@ -6,6 +6,7 @@ author_role: Staff Writer
 date: 2026-03-10T15:45:00.000-04:00
 summary: Interviewing a polarizing member within the literary community.
 image: /assets/images/55caa8_f01b0cf0dfb74f7c99c9fbf9a1997752~mv2.avif
+tags: "poetry, Poetry Center, Paterson"
 ---
 On Feb. 7th, 2026 at 1 p.m., Paterson’s bitter chill didn’t keep poets or admirers away from the 2026 Allen Ginsberg Poetry Award readings. The gathering became an emotional celebration of former Executive Director Maria, who received a standing ovation in recognition of the decades she devoted to shaping the city’s literary life.
 

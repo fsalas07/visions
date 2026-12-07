@@ -5,6 +5,7 @@ date: 2025-12-16T13:01:00.000-05:00
 summary: NJ Transit has raised the prices of tickets causing direct damage to
   residents of NJ.
 image: /assets/images/55caa8_0b132443115a4f67b85105218ccbd4fd~mv2.avif
+tags: "affordability"
 ---
 225 million trips occur on New Jersey Transit every year, acting as the state’s only local bus and train public transportation option. It aims to bring passengers from point A to point B in a timely manner. Or at least, it tries to: decaying infrastructure and limitations from the past have a chokehold on New Jersey’s railroad infrastructure. 
 

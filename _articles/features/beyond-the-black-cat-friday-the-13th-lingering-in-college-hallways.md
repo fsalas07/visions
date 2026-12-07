@@ -5,6 +5,7 @@ author_role: "Features Editor"
 date: 2026-11-13T10:00:00.000-05:00
 summary: "From Norse legend to slasher films, why the superstition around Friday the 13th still follows students into the classroom."
 image: /assets/images/friday-the-13th-poster.jpg
+tags: "culture & trends"
 ---
 (Rituals & Ancient Lore: Friday the 13th.)
 

@@ -4,6 +4,7 @@ author: Xavier Santiago
 author_role: "Opinions Editor"
 date: 2026-11-03T10:00:00.000-05:00
 summary: "AI is straining the grid while birth rates shrink the workforce that has to build and run it. The same clean-energy buildout may be the one road across."
+tags: "science & technology"
 ---
 Civilization is running two clocks at once, and almost nobody is watching both.
 

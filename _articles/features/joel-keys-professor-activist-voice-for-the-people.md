@@ -8,6 +8,7 @@ summary: >+
   Paterson and beyond.
 
 image: /assets/images/55caa8_531a782a161548559abf80c2f309f84c~mv2.avif
+tags: "faculty profiles"
 ---
 Professor Joel Keys is a sociology educator at Passaic County Community College (PCCC) whose passion for activism and social justice informs every aspect of his teaching. A former athlete-turned-community leader, Keys has dedicated his career to educating students about the structural forces shaping society and the importance of grassroots mobilization.
 

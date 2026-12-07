@@ -6,6 +6,7 @@ date: 2026-11-23T11:00:00.000-05:00
 summary: "After a six-game win streak on the pool table, Steven Garcia entered the Den and blew the competition away, earning him this semester's Pool Tournament Champion title."
 image: /assets/images/panthers-den-pool-tournament-1.jpg
 image_caption: "A student lines up a shot during the Pool Tournament in the Panther's Den."
+tags: "student life"
 ---
 After a six-game win streak on the pool table, Steven Garcia entered the Den and blew the competition away, earning him this semester’s Pool Tournament Champion title.
 

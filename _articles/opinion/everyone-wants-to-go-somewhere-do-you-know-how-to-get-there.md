@@ -4,6 +4,7 @@ author: Xavier Santiago
 author_role: "Opinions Editor"
 date: 2026-10-24T10:00:00.000-04:00
 summary: "Most students know their destination but not the road. The opportunities at a community college don't announce themselves, so you have to walk through the open doors."
+tags: "student success"
 ---
 Ask almost any student where they want to be in ten years and they'll have an answer. A career, a house, a life that feels like theirs. Now ask how they plan to get there, and the answer gets quiet. Most people know the destination. Very few know the road. I know where I'm going, and I have a plan, at least so far. I want to work on New Jersey's energy grid and the AI infrastructure it will have to power, and I want to try to build an aerospace and energy company. The point is to help power an infrastructure that frees humanity to explore what they really want to do, their purpose and their reason for being in this universe. My plan is to use every resource and everything I'm involved in to get there.
 

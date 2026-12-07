@@ -10,6 +10,7 @@ summary: "Students in social work, nursing, and psychology tend to become their
   Community College (PCCC) offers which are meant to relieve the strain.  "
 image: /assets/images/screenshot-2026-10-06-at-4.43.57 pm.png
 homepage_priority: Normal
+tags: "mental health, student life"
 ---
 # ​​The Unpaid Therapists​  
 

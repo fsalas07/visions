@@ -4,6 +4,7 @@ author: Kaylee Rivera Velez
 date: 2025-05-07T13:02:00.000-04:00
 summary: How can someone so strange feel so familiar?
 image: /assets/images/poem.avif
+tags: "poetry"
 ---
 Illuminated by only the stars,
 

@@ -5,6 +5,7 @@ author_role: "Features Editor"
 date: 2026-11-08T10:00:00.000-05:00
 summary: "The Features section's cultural vibe check: what's in and what's fading out in music, fashion and ritual this November."
 image: /assets/images/ins-and-out-sunset.jpg
+tags: "culture & trends"
 ---
 (The crisp air of the fall weather as the sun begins to set.)
 

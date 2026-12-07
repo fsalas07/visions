@@ -9,6 +9,7 @@ summary: 'Written by PCCC student Jocelyn Millan, the article is a personal
   recognize that "breaking out of your shell" is a gradual process that involves
   mistakes and growth. '
 image: /assets/images/55caa8_9d9f2cba11e44800afea2b94ee0cef29~mv2.avif
+tags: "student life, student success"
 ---
 > *“Fear has a very concrete power of keeping us from doing and saying the things that are our purpose”*
 > -Luvvie Ajayi Jones

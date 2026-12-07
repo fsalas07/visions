@@ -6,6 +6,7 @@ date: 2026-11-23T10:00:00.000-05:00
 summary: "Xavier Santiago's takeaways from the 2026 Circle of Change Leadership Experience: leadership is what you provide to other people, not a title."
 image: /assets/images/circle-of-change-2026-stage.jpg
 image_caption: "The 17th annual Circle of Change Leadership Experience was held Nov. 20-22, 2026, at Kean University."
+tags: "student success"
 ---
 Most of us think of leadership as a title: president, captain, chair. After spending Friday and Saturday at the 2026 Circle of Change Leadership Experience, I left with a different definition. Leadership is what you provide to other people. If nobody is following you, the question isn't "why won't they listen?" It's "what am I giving them that's worth following?"
 

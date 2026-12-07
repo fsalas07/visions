@@ -5,6 +5,7 @@ author_role: "News Editor"
 date: 2026-10-22T10:00:00.000-04:00
 summary: "Passaic County Community College has announced three finalists for its next president, bringing the college closer to selecting a leader expected to begin in January 2027."
 image: /assets/images/meet-the-three-finalists.jpg
+tags: "college presidency"
 ---
 ## Meet the finalists
 

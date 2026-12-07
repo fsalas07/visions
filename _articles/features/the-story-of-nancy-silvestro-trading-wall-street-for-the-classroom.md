@@ -5,6 +5,7 @@ date: 2025-03-04T16:34:00.000-05:00
 summary: The story of Nancy Silvestro, a woman of resilience and depth, from
   diving into Wall Street and ending up at PCCC providing for her community.
 image: /assets/images/55caa8_61a7ded6a501445ab20a3548abbee3d3~mv2.avif
+tags: "faculty profiles"
 ---
 In a quiet corner of PCCC, past the cafeteria and the traveling art gallery with its many twists and turns, lies an office that has been home to Professor Silvestro for decades. But the path that led her here was anything but a straight line.
 

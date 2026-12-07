@@ -6,7 +6,7 @@ date: 2026-12-07T11:00:00.000-05:00
 summary: "Photos from the PCCC Firefighters Graduation, held Friday, December 4, 2026, at PCTI in Wayne, NJ."
 image: /assets/images/pccc-firefighter-graduation-2026-1.jpg
 image_caption: "A graduate shakes hands with an officer on stage at PCTI in Wayne, NJ."
-tags: "photos, fire academy"
+tags: "photo story, Public Safety Academy"
 ---
 ![Rows of uniformed graduates in white gloves salute during the ceremony](/assets/images/pccc-firefighter-graduation-2026-2.jpg "Graduates salute during the PCCC Firefighters Graduation.")
 
