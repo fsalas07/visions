@@ -1,0 +1,15 @@
+---
+title: "PCCC Student Firefighters Celebrating at the PCCC Firefighters Graduation on Friday, December 4, 2026"
+author: "Ahmad Bryant"
+author_role: "Photographer for Visions."
+date: 2026-12-07T11:00:00.000-05:00
+summary: "Photos from the PCCC Firefighters Graduation, held Friday, December 4, 2026, at PCTI in Wayne, NJ."
+image: /assets/images/pccc-firefighter-graduation-2026-1.jpg
+image_caption: "A graduate shakes hands with an officer on stage at PCTI in Wayne, NJ."
+tags: "photos, fire academy"
+---
+![Rows of uniformed graduates in white gloves salute during the ceremony](/assets/images/pccc-firefighter-graduation-2026-2.jpg "Graduates salute during the PCCC Firefighters Graduation.")
+
+![A speaker in a white dress cap addresses the audience from the PCTI podium](/assets/images/pccc-firefighter-graduation-2026-3.jpg "A speaker addresses graduates and guests from the podium.")
+
+![A graduate salutes an officer on stage as seated officers look on](/assets/images/pccc-firefighter-graduation-2026-4.jpg "A graduate salutes an officer on stage.")
