@@ -6,6 +6,12 @@
 import { marked } from '../_lib/marked.esm.js';
 import { SITE_NAME, API_URL, escapeHtml, articleUrl, absoluteUrl, SECURITY_HEADERS } from '../_lib/site.js';
 
+// Keep existing links to articles that moved from Off-Campus to News.
+const MOVED_TO_NEWS = new Set([
+  'marcal-job-fair-pccc-2019',
+  'marcal-paper-mill-fire-2019'
+]);
+
 // Mirrors SECTION_LABELS in js/main.js.
 const SECTION_LABELS = {
   'arts-culture': 'ARTS &amp; CULTURE',
@@ -79,6 +85,13 @@ export async function onRequestGet({ request, next }) {
   const url = new URL(request.url);
   const section = url.searchParams.get('section');
   const slug = url.searchParams.get('slug');
+
+  if (section === 'off-campus' && MOVED_TO_NEWS.has(slug)) {
+    return withSecurityHeaders(new Response(null, {
+      status: 301,
+      headers: { Location: articleUrl('news', slug) }
+    }));
+  }
 
   // Every article shares one static file, so a conditional request could get
   // a 304 and reuse the cached HTML of a different article. Always fetch it fresh.

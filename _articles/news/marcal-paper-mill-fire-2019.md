@@ -9,7 +9,7 @@ homepage_priority: Normal
 tags: "jobs, Passaic County"
 correction: "The version of this article first published on the paper's previous website referred to the Golden State Bridge. It is the Golden Gate Bridge."
 ---
-*Originally published in Visions on Feb. 20, 2019. Moved from the paper's previous website in December 2026. Read the companion story on [the PCCC hiring event for displaced Marcal workers](/pages/article?section=off-campus&slug=marcal-job-fair-pccc-2019).*
+*Originally published in Visions on Feb. 20, 2019. Moved from the paper's previous website in December 2026. Read the companion story on [the PCCC hiring event for displaced Marcal workers](/pages/article?section=news&slug=marcal-job-fair-pccc-2019).*
 
 For anyone driving home to Elmwood Park on Route 80, the large Marcal sign over the highway meant you had arrived. As a child, I would poke my head out the window waiting to see it, my way of knowing we were close to home.
 

@@ -9,7 +9,7 @@ image_caption: "Employers' tables at the Feb. 15, 2019, hiring event in PCCC's g
 homepage_priority: Normal
 tags: "jobs, Passaic County"
 ---
-*Originally published in Visions on Feb. 21, 2019. Moved from the paper's previous website in December 2026. Wages, benefits and hiring details describe February 2019. Read the companion story on [the fire that destroyed the Marcal Paper Mill](/pages/article?section=off-campus&slug=marcal-paper-mill-fire-2019).*
+*Originally published in Visions on Feb. 21, 2019. Moved from the paper's previous website in December 2026. Wages, benefits and hiring details describe February 2019. Read the companion story on [the fire that destroyed the Marcal Paper Mill](/pages/article?section=news&slug=marcal-paper-mill-fire-2019).*
 
 "The job fair is nice but most jobs aren't offering close to the wage we were originally getting," said a Marcal employee who asked not to be identified. "It's a big change for all of us. I hope the rest of us find something good in this fair."
 
