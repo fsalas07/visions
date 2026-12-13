@@ -36,7 +36,7 @@ function readingMinutes(body) {
   return Math.max(1, Math.round(words / 200));
 }
 
-// Mirrors articleExtras in js/main.js: correction, tags, share links, and the
+// Mirrors articleExtras in js/main.js: correction, author box, tags, share links, and the
 // empty container the browser fills with "More from this section".
 function articleExtras(a, section, slug, canonical) {
   const u = encodeURIComponent(canonical);
@@ -44,6 +44,10 @@ function articleExtras(a, section, slug, canonical) {
   const tags = Array.isArray(a.tags) ? a.tags : [];
   return `
     ${a.correction ? `<p class="article-correction"><strong>Correction:</strong> ${escapeHtml(a.correction)}</p>` : ''}
+    <div id="author-bio">
+      <p id="author-name">${escapeHtml(String(a.author || '').toUpperCase())}</p>
+      <p id="author-description">${escapeHtml(a.author_role || 'Staff Writer for The Panther Vision.')}</p>
+    </div>
     ${tags.length ? `<p class="article-tags">${tags.map(tag => `<a href="/pages/tag?tag=${encodeURIComponent(tag)}">${escapeHtml(tag)}</a>`).join('')}</p>` : ''}
     <div class="article-share">
       <span class="article-share-label">Share</span>
@@ -171,10 +175,6 @@ export async function onRequestGet({ request, next }) {
       ${bodyHtml}
     </div>
     ${articleExtras(a, section, slug, canonical)}
-    <div id="author-bio">
-      <p id="author-name">${escapeHtml(String(a.author || '').toUpperCase())}</p>
-      <p id="author-description">${escapeHtml(a.author_role || 'Staff Writer for The Panther Vision.')}</p>
-    </div>
   `;
 
   const out = new HTMLRewriter()

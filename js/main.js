@@ -554,7 +554,7 @@ function readingMinutes(body) {
   return Math.max(1, Math.round(words / 200));
 }
 
-// Mirrors articleExtras in functions/pages/article.js: correction, tags, share
+// Mirrors articleExtras in functions/pages/article.js: correction, author box, tags, share
 // links, and the empty container fillMoreFromSection() fills.
 function articleExtras(a, section, slug) {
   const canonical = `${SITE_URL}/pages/article?section=${encodeURIComponent(section)}&slug=${encodeURIComponent(slug)}`;
@@ -563,6 +563,10 @@ function articleExtras(a, section, slug) {
   const tags = Array.isArray(a.tags) ? a.tags : [];
   return `
     ${a.correction ? `<p class="article-correction"><strong>Correction:</strong> ${escapeHtml(a.correction)}</p>` : ''}
+    <div id="author-bio">
+      <p id="author-name">${escapeHtml(String(a.author || '').toUpperCase())}</p>
+      <p id="author-description">${escapeHtml(a.author_role || 'Staff Writer for The Panther Vision.')}</p>
+    </div>
     ${tags.length ? `<p class="article-tags">${tags.map(tag => `<a href="/pages/tag?tag=${encodeURIComponent(tag)}">${escapeHtml(tag)}</a>`).join('')}</p>` : ''}
     <div class="article-share">
       <span class="article-share-label">Share</span>
@@ -652,11 +656,7 @@ async function renderArticlePage() {
     <div id="article-body" data-section="${escapeHtml(section)}">
       ${addCaptions(marked.parse(data.body || '')).replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"')}
     </div>
-    ${articleExtras(data, section, slug)}
-    <div id="author-bio">
-      <p id="author-name">${escapeHtml(String(data.author || '').toUpperCase())}</p>
-      <p id="author-description">${escapeHtml(data.author_role || 'Staff Writer for The Panther Vision.')}</p>
-    </div>`;
+    ${articleExtras(data, section, slug)}`;
 
     runAllowedScripts(el);
   } finally {
