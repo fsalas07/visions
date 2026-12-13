@@ -113,7 +113,7 @@ export async function onRequestGet({ request, next }) {
   if (!a || !a.title) return page;
 
   const canonical = articleUrl(section, slug);
-  const image = a.image ? absoluteUrl(a.image) : '';
+  const image = a.image?.trim() ? absoluteUrl(a.image) : '';
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'NewsArticle',
@@ -142,16 +142,19 @@ export async function onRequestGet({ request, next }) {
 
   // Same structure as the template in renderArticlePage() (js/main.js).
   // Scripts are stripped: the browser render re-adds only allowlisted embeds.
-  const bodyHtml = addCaptions(marked.parse(a.body || '')).replace(/<script\b[\s\S]*?<\/script>/gi, '');
+  const bodyHtml = addCaptions(marked.parse(a.body || '')).replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"');
   const date = new Date(a.date).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
+  const summary = a.summary?.trim();
+  const showDeck = summary && (image || !a.body?.trimStart().startsWith(summary));
   const article = `
     <span class="section-tag">${sectionLabel(section)}</span>
     <h1 id="article-headline">${escapeHtml(a.title)}</h1>
-    <p id="article-subheadline">${escapeHtml(a.summary)}</p>
+    ${showDeck ? `<p id="article-subheadline">${escapeHtml(summary)}</p>` : ''}
     <p class="author-meta">By <span class="article-author"><a href="/pages/author?name=${encodeURIComponent(a.author)}">${escapeHtml(a.author)}</a></span> <span class="meta-divider">|</span> <span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> ${date} <span class="meta-divider">|</span> ${readingMinutes(a.body)} min read</p>
-    ${a.image ? `<div id="article-hero-img">
+    ${a.image?.trim() ? `<div id="article-hero-img">
       <figure>
-        <img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.title)}" />
+        <img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.title)}" fetchpriority="high" />
         ${a.image_caption ? `<figcaption>${escapeHtml(a.image_caption)}</figcaption>` : ''}
       </figure>
     </div>` : ''}

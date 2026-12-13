@@ -94,15 +94,11 @@ async function fetchArticles(section) {
   return (await loadSection(section)) || [];
 }
 
-async function prefetchAll() {
-  const sections = ['news', 'sports', 'features', 'data', 'arts-culture', 'multimedia', 'opinion'];
-  await Promise.all(sections.map(s => fetchArticles(s)));
-}
-
 // ── FETCH ALL ARTICLES (SITE-WIDE, FOR SEARCH) ──
 // Loads each section on its own (the Worker has no all-sections mode).
-const ALL_SECTIONS = ['news', 'sports', 'opinion', 'features', 'multimedia', 'data',
-  'arts-culture', 'off-campus', 'campus-announcements', 'memorial'];
+const EDITORIAL_SECTIONS = ['news', 'sports', 'opinion', 'features', 'multimedia', 'data',
+  'arts-culture', 'off-campus', 'campus-announcements'];
+const ALL_SECTIONS = [...EDITORIAL_SECTIONS, 'memorial'];
 
 async function fetchAllArticlesFlat() {
   const cacheKey = 'articles-all';
@@ -159,6 +155,18 @@ function searchArticles(articles, query) {
 function initNav() {
   const header = document.getElementById('site-header');
   const toggle = document.getElementById('nav-toggle');
+  const masthead = document.getElementById('header-top');
+  const navBand = document.getElementById('header-bottom');
+  if (header && masthead && navBand && typeof ResizeObserver !== 'undefined') {
+    const positionNav = () => {
+      const mastheadHeight = navBand.getBoundingClientRect().top - header.getBoundingClientRect().top;
+      header.style.setProperty('--masthead-height', `${mastheadHeight}px`);
+    };
+    new ResizeObserver(positionNav).observe(masthead);
+    positionNav();
+    header.classList.add('sticky-nav');
+  }
+
   if (header && toggle) {
     header.classList.add('nav-ready');
     const setMenuOpen = open => {
@@ -302,14 +310,9 @@ function setDate() {
 // ── RENDER HOMEPAGE HERO ──
 // ── RENDER TOP STORIES ──
 // Keep the lead and two supporting headlines above the four-story row.
-async function renderTopStories() {
+function renderTopStories(articles) {
   const heroEl = document.getElementById('hero-left');
   if (!heroEl) return;
-
-  const all = await fetchAllArticlesFlat();
-  // Obituary/Memorial content is kept off the general homepage mix by convention —
-  // it stays on its own dedicated page. Still fully searchable elsewhere.
-  const eligible = all.filter(a => a.section !== 'memorial');
 
   // Editors can flag an article's homepage placement via CMS (Lead/Secondary/Normal).
   // Sorting by priority tier first, then recency within each tier, means this is a
@@ -317,7 +320,7 @@ async function renderTopStories() {
   // and the only state any article had before this field existed), every tier rank
   // is equal, so this sort is identical to sorting by date alone.
   const PRIORITY_RANK = { Lead: 0, Secondary: 1, Normal: 2 };
-  const sorted = [...eligible].sort((a, b) => {
+  const sorted = [...articles].sort((a, b) => {
     const rankA = PRIORITY_RANK[a.homepage_priority] ?? 2;
     const rankB = PRIORITY_RANK[b.homepage_priority] ?? 2;
     if (rankA !== rankB) return rankA - rankB;
@@ -335,22 +338,21 @@ async function renderTopStories() {
   heroEl.innerHTML = `
     <div class="top-row top-row-1">
       <div class="top-col top-col-lead">
-        ${aboveStory(lead, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: true })}
+        ${aboveStory(lead, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: true, priority: true })}
       </div>
       ${side.length ? `<div class="top-col top-col-side">
         ${side.map(a => aboveStory(a, { size: 'md', image: false, abstract: true, kicker: true })).join('')}
       </div>` : ''}
     </div>
     ${more.length ? `<div class="front-page-grid">
-      ${more.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: true })).join('')}
+      ${more.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: true, lazy: true })).join('')}
     </div>` : ''}`;
 }
 
 // ── RENDER OPINION SIDEBAR ──
-async function renderOpinionSidebar() {
+function renderOpinionSidebar(articles) {
   const el = document.getElementById('hero-right');
   if (!el) return;
-  const articles = await fetchArticles('opinion');
   // Articles explicitly flagged Lead/Secondary are reserved for renderTopStories —
   // otherwise a Lead-flagged Opinion article would get silently claimed here first
   // (by pure recency, with no priority awareness) before the priority logic ever
@@ -370,10 +372,9 @@ async function renderOpinionSidebar() {
 }
 
 // ── RENDER LARGE STRIP ──
-async function renderLargeStrip(section, containerId) {
+function renderLargeStrip(articles, containerId) {
   const el = document.getElementById(containerId);
   if (!el) return;
-  const articles = await fetchArticles(section);
   const unused = getUnused(articles);
   // Every story already shown higher up: hide the block instead of an empty heading.
   if (!unused.length) {
@@ -381,21 +382,20 @@ async function renderLargeStrip(section, containerId) {
     return;
   }
   const featured = unused[0];
-  const rest = getUnused(articles).slice(1, 5);
+  const rest = unused.slice(1, 5);
   markUsed([featured, ...rest]);
   const inner = el.querySelector('.strip-inner');
   if (!inner) return;
   inner.querySelector('.strip-featured').innerHTML =
-    aboveStory(featured, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: false });
+    aboveStory(featured, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: false, lazy: true });
   inner.querySelector('.strip-list').innerHTML =
     rest.map(a => aboveStory(a, { size: 'md', image: false, abstract: false, kicker: false })).join('');
 }
 
 // ── RENDER SMALL STRIP ──
-async function renderSmallStrip(section, containerId) {
+function renderSmallStrip(articles, containerId) {
   const el = document.getElementById(containerId);
   if (!el) return;
-  const articles = await fetchArticles(section);
   const unused = getUnused(articles);
   if (!unused.length) {
     el.hidden = true;
@@ -406,17 +406,19 @@ async function renderSmallStrip(section, containerId) {
   const grid = el.querySelector('.small-strip-grid');
   if (!grid) return;
   grid.innerHTML =
-    picked.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: false })).join('');
+    picked.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: false, lazy: true })).join('');
 }
 
 // ── LISTING TEMPLATES (Princetonian section-page treatment) ──
 // Shared markup pieces for story listings. Articles without an image render
 // as text-only items (no empty image box).
 // lazy: list images below the fold load on demand. Lead images stay eager.
-function storyImage(a, url, lazy) {
-  return a.image
-    ? `<a href="${escapeHtml(url)}" class="story-thumb"><img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.title)}" class="story-img"${lazy ? ' loading="lazy" decoding="async"' : ''} /></a>`
-    : '';
+function storyImage(a, url, lazy, priority) {
+  const source = a.image?.trim();
+  if (!source) return '';
+  const loading = lazy ? ' loading="lazy" decoding="async"' : '';
+  const fetchPriority = priority ? ' fetchpriority="high"' : lazy ? ' fetchpriority="low"' : '';
+  return `<a href="${escapeHtml(url)}" class="story-thumb"><img src="${escapeHtml(source)}" alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
 }
 
 function storyByline(a, withTime) {
@@ -427,12 +429,12 @@ function storyByline(a, withTime) {
 // Main-list item: 4:3 thumb | headline, byline, abstract, then KICKER | time.
 function storyRow(a, url, section) {
   return `
-    <article class="story story-row${a.image ? '' : ' no-image'}">
+    <article class="story story-row">
       ${storyImage(a, url, true)}
       <div class="story-text">
         <h2 class="story-headline"><a href="${escapeHtml(url)}">${escapeHtml(a.title)}</a></h2>
         ${storyByline(a, false)}
-        <p class="story-abstract">${escapeHtml(a.summary)}</p>
+        ${a.summary ? `<p class="story-abstract">${escapeHtml(a.summary)}</p>` : ''}
         <div class="story-meta"><span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>
       </div>
     </article>`;
@@ -442,15 +444,18 @@ function storyRow(a, url, section) {
 // (author | KICKER | time), optional image, optional abstract. size sets the
 // headline scale: lg 32/34, md 22/24, sm 18/20. The kicker keeps Opinion
 // visibly labeled wherever sections are mixed (top zone).
-function aboveStory(a, { size, image, imageFirst = false, abstract, kicker, heading = 'h3', lazy = false }) {
+function aboveStory(a, { size, image, imageFirst = false, abstract, kicker, heading = 'h3', lazy = false, priority = false }) {
   const kick = kicker ? ` <span class="meta-divider">|</span> <span class="section-tag">${sectionLabel(a.section)}</span>` : '';
-  const img = image ? storyImage(a, a.url, lazy) : '';
+  const img = image ? storyImage(a, a.url, lazy, priority) : '';
+  const dek = a.summary && (abstract || image)
+    ? `<p class="story-abstract${abstract ? '' : ' story-abstract-without-photo'}">${escapeHtml(a.summary)}</p>`
+    : '';
   return `
     <article class="story story-above story-${size}${imageFirst ? ' image-first' : ''}">
       <${heading} class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></${heading}>
       <div class="story-byline">${escapeHtml(a.author)}${kick} <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>
       ${img}
-      ${abstract && a.summary ? `<p class="story-abstract">${escapeHtml(a.summary)}</p>` : ''}
+      ${dek}
     </article>`;
 }
 
@@ -472,8 +477,10 @@ async function renderSectionPage() {
   const el = document.querySelector('#section-main[data-section]');
   if (!el) return;
   const { section, layout } = el.dataset;
-  const sectionArticles = await loadSection(section);
-  const all = await fetchAllArticlesFlat();
+  const sectionRequest = loadSection(section);
+  const otherSections = EDITORIAL_SECTIONS.filter(name => name !== section);
+  const latestRequest = Promise.all(otherSections.map(loadSection));
+  const sectionArticles = await sectionRequest;
   const articles = sectionArticles || [];
   const perPage = 20;
   const pageCount = Math.max(1, Math.ceil(articles.length / perPage));
@@ -483,15 +490,10 @@ async function renderSectionPage() {
   const featured = page === 1 ? onPage[0] : null;
   const mainList = featured ? onPage.slice(1) : onPage;
 
-  const latest = all
-    .filter(a => a.section !== section && a.section !== 'memorial')
-    .sort((a, b) => new Date(b.date) - new Date(a.date))
-    .slice(0, 5);
-
   const top = document.getElementById('section-top');
   if (featured) {
     top.querySelector('#section-featured').innerHTML =
-      aboveStory(featured, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: false, heading: 'h2' });
+      aboveStory(featured, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: false, heading: 'h2', priority: true });
   }
   top.hidden = !featured;
 
@@ -514,10 +516,16 @@ async function renderSectionPage() {
         ${page < pageCount ? `<a href="?page=${page + 1}">Next ›</a>` : ''}
       </nav>`;
   }
-  right.innerHTML = latest.length ? latestBlock(latest) : '';
   list.hidden = !mainList.length;
-  right.hidden = !latest.length;
+  right.hidden = true;
   document.getElementById('section-body').hidden = !featured && !mainList.length;
+  document.body.classList.add('content-loaded');
+
+  const latest = (await latestRequest).flatMap(stories => stories || [])
+    .sort((a, b) => new Date(b.date) - new Date(a.date))
+    .slice(0, 5);
+  right.innerHTML = latest.length ? latestBlock(latest) : '';
+  right.hidden = !latest.length;
   row.classList.toggle('latest-only', !articles.length || !latest.length);
   row.hidden = !featured && list.hidden && right.hidden;
 }
@@ -582,6 +590,7 @@ document.addEventListener('error', event => {
   const image = event.target;
   if (image.matches?.('.story-img')) image.closest('.story-thumb')?.remove();
   if (image.matches?.('img.tribute-img')) image.remove();
+  if (image.matches?.('#article-hero-img img')) image.closest('#article-hero-img')?.remove();
 }, true);
 
 // Copy-link buttons (article pages).
@@ -615,19 +624,22 @@ async function renderArticlePage() {
 
     // Same date format as the server render, so it doesn't change after load.
     const date = new Date(data.date).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
+    const hasCover = Boolean(data.image?.trim());
+    const summary = data.summary?.trim();
+    const showDeck = summary && (hasCover || !data.body?.trimStart().startsWith(summary));
     el.innerHTML = `
     <span class="section-tag">${sectionLabel(section)}</span>
     <h1 id="article-headline">${escapeHtml(data.title)}</h1>
-    <p id="article-subheadline">${escapeHtml(data.summary)}</p>
+    ${showDeck ? `<p id="article-subheadline">${escapeHtml(summary)}</p>` : ''}
     <p class="author-meta">By <span class="article-author"><a href="/pages/author?name=${encodeURIComponent(data.author)}">${escapeHtml(data.author)}</a></span> <span class="meta-divider">|</span> <span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> ${date} <span class="meta-divider">|</span> ${readingMinutes(data.body)} min read</p>
-    ${data.image ? `<div id="article-hero-img">
+    ${hasCover ? `<div id="article-hero-img">
       <figure>
-        <img src="${escapeHtml(data.image)}" alt="${escapeHtml(data.title)}" />
+        <img src="${escapeHtml(data.image)}" alt="${escapeHtml(data.title)}" fetchpriority="high" />
         ${data.image_caption ? `<figcaption>${escapeHtml(data.image_caption)}</figcaption>` : ''}
       </figure>
     </div>` : ''}
     <div id="article-body">
-      ${addCaptions(marked.parse(data.body || ''))}
+      ${addCaptions(marked.parse(data.body || '')).replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"')}
     </div>
     ${articleExtras(data, section, slug)}
     <div id="author-bio">
@@ -684,7 +696,7 @@ async function renderObituaryPage() {
 
   container.innerHTML = articles.map(a => `
     <div class="tribute-card">
-      ${a.image
+      ${a.image?.trim()
         ? `<img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.title)}" class="tribute-img" />`
         : ''
       }
@@ -713,18 +725,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (document.getElementById('hero-left')) {
     (async () => {
-      await prefetchAll();
-      await renderOpinionSidebar();
-      await renderTopStories();
-      await renderLargeStrip('news', 'news-strip');
-      await renderLargeStrip('opinion', 'opinion-strip');
-      await renderSmallStrip('sports', 'sports-strip');
-      await renderSmallStrip('features', 'features-strip');
-      await renderSmallStrip('data', 'data-strip');
-      await renderSmallStrip('multimedia', 'multimedia-strip');
-      await renderSmallStrip('arts-culture', 'arts-strip');
-      await renderSmallStrip('off-campus', 'off-campus-strip');
-      await renderSmallStrip('campus-announcements', 'announcements-strip');
+      const lists = await Promise.all(EDITORIAL_SECTIONS.map(fetchArticles));
+      const sections = new Map(EDITORIAL_SECTIONS.map((name, index) => [name, lists[index]]));
+      renderOpinionSidebar(sections.get('opinion'));
+      renderTopStories(lists.flat());
+      renderLargeStrip(sections.get('news'), 'news-strip');
+      renderLargeStrip(sections.get('opinion'), 'opinion-strip');
+      renderSmallStrip(sections.get('sports'), 'sports-strip');
+      renderSmallStrip(sections.get('features'), 'features-strip');
+      renderSmallStrip(sections.get('data'), 'data-strip');
+      renderSmallStrip(sections.get('multimedia'), 'multimedia-strip');
+      renderSmallStrip(sections.get('arts-culture'), 'arts-strip');
+      renderSmallStrip(sections.get('off-campus'), 'off-campus-strip');
+      renderSmallStrip(sections.get('campus-announcements'), 'announcements-strip');
     })().finally(reveal);
   }
   if (document.getElementById('obituary-tributes')) {
