@@ -1,6 +1,6 @@
 ---
 title: "Celebrating Hispanic Heritage Month Through Art and Culture"
-author: Laura Urtarte
+author: "Laura Rosa-Urtarte"
 author_role: "News Editor"
 date: 2026-10-09T10:00:00.000-04:00
 summary: "From vibrant paintings to traditional Afro-Puerto Rican music, Hispanic artists and cultural groups preserve their heritage and share their stories with audiences across generations."

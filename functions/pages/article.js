@@ -22,6 +22,14 @@ function sectionLabel(section) {
   return SECTION_LABELS[section] || escapeHtml(section.toUpperCase());
 }
 
+// Mirrors smartQuotes in js/main.js: typographic quotes in headlines.
+function smartQuotes(s) {
+  return String(s ?? '')
+    .replace(/'(?=\d\d(s|\b))/g, '\u2019')
+    .replace(/(^|[\s(\[{\u2014\u2013-])"/g, '$1\u201C').replace(/"/g, '\u201D')
+    .replace(/(^|[\s(\[{\u2014\u2013-])'/g, '$1\u2018').replace(/'/g, '\u2019');
+}
+
 // Mirrors readingMinutes in js/main.js.
 function readingMinutes(body) {
   const words = String(body || '').replace(/<[^>]*>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
@@ -111,6 +119,7 @@ export async function onRequestGet({ request, next }) {
     return page;
   }
   if (!a || !a.title) return page;
+  a.title = smartQuotes(a.title);
 
   const canonical = articleUrl(section, slug);
   const image = a.image?.trim() ? absoluteUrl(a.image) : '';
@@ -144,27 +153,27 @@ export async function onRequestGet({ request, next }) {
   // Scripts are stripped: the browser render re-adds only allowlisted embeds.
   const bodyHtml = addCaptions(marked.parse(a.body || '')).replace(/<script\b[\s\S]*?<\/script>/gi, '')
     .replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"');
-  const date = new Date(a.date).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
+  const date = new Date(a.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
   const summary = a.summary?.trim();
   const showDeck = summary && (image || !a.body?.trimStart().startsWith(summary));
   const article = `
     <span class="section-tag">${sectionLabel(section)}</span>
     <h1 id="article-headline">${escapeHtml(a.title)}</h1>
     ${showDeck ? `<p id="article-subheadline">${escapeHtml(summary)}</p>` : ''}
-    <p class="author-meta">By <span class="article-author"><a href="/pages/author?name=${encodeURIComponent(a.author)}">${escapeHtml(a.author)}</a></span> <span class="meta-divider">|</span> <span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> ${date} <span class="meta-divider">|</span> ${readingMinutes(a.body)} min read</p>
+    <p class="author-meta"><span class="article-author">By <a href="/pages/author?name=${encodeURIComponent(a.author)}">${escapeHtml(a.author)}</a></span> <span class="meta-divider">|</span> <span class="article-date">${date}</span> <span class="meta-divider">|</span> <span class="article-reading-time">${readingMinutes(a.body)} min read</span></p>
     ${a.image?.trim() ? `<div id="article-hero-img">
       <figure>
         <img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.title)}" fetchpriority="high" />
         ${a.image_caption ? `<figcaption>${escapeHtml(a.image_caption)}</figcaption>` : ''}
       </figure>
     </div>` : ''}
-    <div id="article-body">
+    <div id="article-body" data-section="${escapeHtml(section)}">
       ${bodyHtml}
     </div>
     ${articleExtras(a, section, slug, canonical)}
     <div id="author-bio">
       <p id="author-name">${escapeHtml(String(a.author || '').toUpperCase())}</p>
-      <p id="author-description">${escapeHtml(a.author_role || 'Staff Writer for Visions.')}</p>
+      <p id="author-description">${escapeHtml(a.author_role || 'Staff Writer for The Panther Vision.')}</p>
     </div>
   `;
 

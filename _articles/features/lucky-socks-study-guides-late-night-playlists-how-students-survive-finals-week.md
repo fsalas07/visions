@@ -4,8 +4,6 @@ author: Shinika Riley
 author_role: "Features Editor"
 date: 2026-12-05T10:00:00.000-05:00
 summary: "From White Peach Red Bull to K-drama daydreams, students share the routines and rituals that carry them through finals week."
-image: /assets/images/finals-week-is-here.png
-image_caption: "Graphic by Shinika Riley via Canva."
 tags: "student life"
 ---
 # PCCC Finals Week
@@ -13,6 +11,8 @@ tags: "student life"
 ## Time to Lock-in
 
 The semester is coming to an end, and the hum of campus is slowly shifting into a quiet, caffeine-fueled intensity. Study groups are being formed, study rooms are now reserved, study guides are replacing syllabi, library tables are filled before noon, and students are now relying heavily on flashcards to get through exam week.
+
+![“Finals week is here” graphic showing a student studying beside a stack of books](/assets/images/finals-week-is-here.png "Graphic by Shinika Riley via Canva.")
 
 Across many campuses, preparing for finals often comes down to routine. It is that time of the semester students dread: countless sleepless nights, students have their phones on “Do Not Disturb,” and less laughter is heard in the hallways. Whether it is a specific snack, drink, lucky piece of clothing, or a strict ‘no going out during finals’ habit, these small rituals give students a sense of control when their grades are on the line.
 

@@ -4,11 +4,11 @@ author: "Xavier Santiago"
 author_role: "Former Opinions Editor for Visions"
 date: 2026-11-23T09:00:00.000-05:00
 summary: "The law on the books is simple: no one owns the Moon. What that rule does not answer is what happens when governments and private companies start building real infrastructure there."
-image: /assets/images/who-owns-the-moon-mining.jpg
-image_caption: "Illustration: AI-assisted image of a lunar drilling rig, cargo carts and a rocket on the Moon."
 tags: "science & technology"
 ---
 The law on the books is simple: no one owns the Moon. The 1967 Outer Space Treaty says it is not subject to national appropriation by claim of sovereignty, by use, by occupation, or by any other means. What that rule does not answer is what happens when governments and private companies start building real infrastructure there.
+
+![AI-assisted illustration of a lunar drilling rig, cargo carts and a rocket on the Moon](/assets/images/who-owns-the-moon-mining.jpg "Illustration: AI-assisted image of a lunar drilling rig, cargo carts and a rocket on the Moon.")
 
 I think a company like SpaceX will get there first. Capitalism breeds innovation by allocating resources to the most valuable products or resources. The law was written for flags and governments, not for landers, mines, and bases.
 

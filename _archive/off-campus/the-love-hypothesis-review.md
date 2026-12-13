@@ -1,6 +1,6 @@
 ---
 title: "The Love Hypothesis Review"
-author: Camila Rosales
+author: "Camila Rosales Reyes"
 author_role: "Off-Campus Editor"
 date: 2026-10-18T12:00:00.000-04:00
 summary: "The BookTok favorite hits streaming, and our Off-Campus Editor asks what its romcom formula says about adaptations, fanfiction and dating in the age of the DM."

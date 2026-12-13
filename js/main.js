@@ -33,6 +33,15 @@ function escapeHtml(s) {
   }[c]));
 }
 
+// Headlines from the CMS often use straight quotes; show typographic ones.
+// Mirrored in functions/pages/article.js.
+function smartQuotes(s) {
+  return String(s ?? '')
+    .replace(/'(?=\d\d(s|\b))/g, '\u2019')
+    .replace(/(^|[\s(\[{\u2014\u2013-])"/g, '$1\u201C').replace(/"/g, '\u201D')
+    .replace(/(^|[\s(\[{\u2014\u2013-])'/g, '$1\u2018').replace(/'/g, '\u2019');
+}
+
 // Photo captions: a markdown image on its own line with a title,
 // ![alt](/path.jpg "Caption"), becomes <figure> with a visible <figcaption>.
 // marked already HTML-escapes the title, so it is inserted as-is.
@@ -83,6 +92,7 @@ async function loadSection(section) {
     if (!res.ok) return null;
     const articles = await res.json();
     if (!Array.isArray(articles)) return null;
+    articles.forEach(a => { a.title = smartQuotes(a.title); });
     writeCache(cacheKey, articles);
     return articles;
   } catch {
@@ -281,17 +291,17 @@ async function renderFilterPage() {
 }
 
 // ── RELATIVE TIME ──
-// "5 minutes ago", "19 hours ago", "2 days ago"; after 7 days the date
-// ("September 23", plus the year when it isn't the current year).
+// "5 minutes ago", "19 hours ago"; after 24 hours the date ("September 23",
+// plus the year when it isn't the current year), so listings don't mix
+// "5 days ago" with dates.
 function timeAgo(dateStr) {
   const date = new Date(dateStr);
   if (isNaN(date)) return '';
   const seconds = (Date.now() - date.getTime()) / 1000;
-  if (seconds >= 0 && seconds < 7 * 86400) {
+  if (seconds >= 0 && seconds < 86400) {
     const ago = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'} ago`;
     if (seconds < 3600) return ago(Math.max(1, Math.floor(seconds / 60)), 'minute');
-    if (seconds < 86400) return ago(Math.floor(seconds / 3600), 'hour');
-    return ago(Math.floor(seconds / 86400), 'day');
+    return ago(Math.floor(seconds / 3600), 'hour');
   }
   const options = { month: 'long', day: 'numeric' };
   if (date.getFullYear() !== new Date().getFullYear()) options.year = 'numeric';
@@ -619,11 +629,12 @@ async function renderArticlePage() {
     if (!res.ok) return;
     const data = await res.json();
     if (!data || !data.title || typeof marked === 'undefined') return;
+    data.title = smartQuotes(data.title);
 
     document.title = `${data.title} | The Panther Vision`;
 
     // Same date format as the server render, so it doesn't change after load.
-    const date = new Date(data.date).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
+    const date = new Date(data.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
     const hasCover = Boolean(data.image?.trim());
     const summary = data.summary?.trim();
     const showDeck = summary && (hasCover || !data.body?.trimStart().startsWith(summary));
@@ -631,20 +642,20 @@ async function renderArticlePage() {
     <span class="section-tag">${sectionLabel(section)}</span>
     <h1 id="article-headline">${escapeHtml(data.title)}</h1>
     ${showDeck ? `<p id="article-subheadline">${escapeHtml(summary)}</p>` : ''}
-    <p class="author-meta">By <span class="article-author"><a href="/pages/author?name=${encodeURIComponent(data.author)}">${escapeHtml(data.author)}</a></span> <span class="meta-divider">|</span> <span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> ${date} <span class="meta-divider">|</span> ${readingMinutes(data.body)} min read</p>
+    <p class="author-meta"><span class="article-author">By <a href="/pages/author?name=${encodeURIComponent(data.author)}">${escapeHtml(data.author)}</a></span> <span class="meta-divider">|</span> <span class="article-date">${date}</span> <span class="meta-divider">|</span> <span class="article-reading-time">${readingMinutes(data.body)} min read</span></p>
     ${hasCover ? `<div id="article-hero-img">
       <figure>
         <img src="${escapeHtml(data.image)}" alt="${escapeHtml(data.title)}" fetchpriority="high" />
         ${data.image_caption ? `<figcaption>${escapeHtml(data.image_caption)}</figcaption>` : ''}
       </figure>
     </div>` : ''}
-    <div id="article-body">
+    <div id="article-body" data-section="${escapeHtml(section)}">
       ${addCaptions(marked.parse(data.body || '')).replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"')}
     </div>
     ${articleExtras(data, section, slug)}
     <div id="author-bio">
       <p id="author-name">${escapeHtml(String(data.author || '').toUpperCase())}</p>
-      <p id="author-description">${escapeHtml(data.author_role || 'Staff Writer for Visions.')}</p>
+      <p id="author-description">${escapeHtml(data.author_role || 'Staff Writer for The Panther Vision.')}</p>
     </div>`;
 
     runAllowedScripts(el);
@@ -706,7 +717,7 @@ async function renderObituaryPage() {
           <h3 class="tribute-headline">${escapeHtml(a.title)}</h3>
         </a>
         <p class="tribute-excerpt">${escapeHtml(a.summary)}</p>
-        <p class="tribute-meta">${escapeHtml(a.author)} <span class="meta-divider">|</span> ${new Date(a.date).toLocaleDateString()}</p>
+        <p class="tribute-meta">${escapeHtml(a.author)} <span class="meta-divider">|</span> ${new Date(a.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })}</p>
       </div>
     </div>
   `).join('');
@@ -725,7 +736,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (document.getElementById('hero-left')) {
     (async () => {
-      const lists = await Promise.all(EDITORIAL_SECTIONS.map(fetchArticles));
+      // "Hidden" (CMS Homepage Priority) keeps a story off the homepage; it
+      // still appears on its section page, in search and in Latest.
+      const lists = (await Promise.all(EDITORIAL_SECTIONS.map(fetchArticles)))
+        .map(list => list.filter(a => a.homepage_priority !== 'Hidden'));
       const sections = new Map(EDITORIAL_SECTIONS.map((name, index) => [name, lists[index]]));
       renderOpinionSidebar(sections.get('opinion'));
       renderTopStories(lists.flat());
@@ -733,11 +747,8 @@ document.addEventListener('DOMContentLoaded', () => {
       renderLargeStrip(sections.get('opinion'), 'opinion-strip');
       renderSmallStrip(sections.get('sports'), 'sports-strip');
       renderSmallStrip(sections.get('features'), 'features-strip');
-      renderSmallStrip(sections.get('data'), 'data-strip');
-      renderSmallStrip(sections.get('multimedia'), 'multimedia-strip');
       renderSmallStrip(sections.get('arts-culture'), 'arts-strip');
       renderSmallStrip(sections.get('off-campus'), 'off-campus-strip');
-      renderSmallStrip(sections.get('campus-announcements'), 'announcements-strip');
     })().finally(reveal);
   }
   if (document.getElementById('obituary-tributes')) {

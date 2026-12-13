@@ -1,6 +1,6 @@
 ---
 title: "Visions with Armon Sadler! “Pizza with a Professional” Humanities Pathway Event"
-author: "Jadelyn Villa and Ashley Ru"
+author: "Jadelyn Villa and Ashley Ruiz"
 date: "2024-05-04T18:12:07-04:00"
 summary: "On April 25, 2024, from 1 PM to 3 PM in room M234, the Humanities Department hosted the Pizza with a Professional event."
 image: "/assets/images/wix-visions-with-armon-sadler-pizza-with-a-professional-humanities-pathway-event-by-jadelyn-villa-and.jpg"

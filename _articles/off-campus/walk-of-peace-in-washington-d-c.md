@@ -1,5 +1,5 @@
 ---
-title: "Walk of Peace in Washington, D.C"
+title: "Walk of Peace in Washington, D.C."
 author: "Mariel Lopata"
 date: "2026-03-11T12:44:10-04:00"
 summary: "Attending the Walk for Peace in Washington, D.C., with my mom did not erase my sorrow, but it did give me perspective, purpose, and a deeper commitment to compassion."

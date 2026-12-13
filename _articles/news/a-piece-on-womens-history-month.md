@@ -1,6 +1,6 @@
 ---
 title: A Piece on Women's History Month
-author: Camila Rosales
+author: "Camila Rosales Reyes"
 date: 2026-04-09T22:48:00.000-04:00
 summary: Exploring the definition of feminism in a time of oppression.
 image: /assets/images/womenshistory.png

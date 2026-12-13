@@ -4,16 +4,15 @@ author: Shinika Riley
 author_role: "Features Editor"
 date: 2026-11-13T10:00:00.000-05:00
 summary: "From Norse legend to slasher films, why the superstition around Friday the 13th still follows students into the classroom."
-image: /assets/images/friday-the-13th-poster.jpg
 tags: "culture & trends"
 ---
-(Rituals & Ancient Lore: Friday the 13th.)
-
 # The Atmosphere
 
 ## The “13”
 
 The superstition of Friday the 13th comes from a blend of folklore, religious traditions, and 19th-to-20th-century popular culture that merged two separate ideas of bad luck: the number 13 and the day Friday. The number twelve is traditionally seen as complete: 12 months in a year, 12 hours on a clock, 12 Olympians, etc. Whereas 13 feels irregular and unbalanced. In Norse legend, 12 gods attended a banquet in Valhalla until the god of mischief Loki crashed the party as the uninvited 13th guest, leading to the death of the beloved god Balder. In Christian tradition, at the Last Supper, 13 people were present (Jesus and his 12 apostles), with Judas, the apostle who betrayed Jesus, who was traditionally regarded as the 13th guest.
+
+![Poster for Rituals & Ancient Lore: Friday the 13th, with a black cat](/assets/images/friday-the-13th-poster.jpg "Poster for “Rituals & Ancient Lore: Friday the 13th.”")
 
 Friday is known as the day when they crucified Jesus (Good Friday). Also, in Britain and the United States, Friday was historically “hangman’s day,” the standard day for public executions. In literature and Film, the superstition was heavily popularized in modern times by Thomas W. Lawson’s 1907 novel, *Friday, the Thirteenth*, which cemented it into global pop culture by the 1980 horror film franchise *Friday the 13th*.
 

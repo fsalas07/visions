@@ -1,6 +1,6 @@
 ---
 title: "Donald Guy Generals: From Paterson Educator to the Next President of Passaic County Community College"
-author: "Laura Urtarte"
+author: "Laura Rosa-Urtarte"
 author_role: "News Editor"
 date: 2026-11-22T12:00:00.000-05:00
 summary: "The New Jersey native brings more than four decades of experience in higher education, including 11 years leading the Community College of Philadelphia, as he prepares to return to the institution where his professional career began."

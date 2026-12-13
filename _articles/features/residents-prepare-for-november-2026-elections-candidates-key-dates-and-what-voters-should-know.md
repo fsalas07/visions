@@ -1,13 +1,14 @@
 ---
 title: "Residents Prepare for November 2026 Elections: Candidates, Key Dates and What Voters Should Know"
-author: Laura Urtarte
+author: "Laura Rosa-Urtarte"
 author_role: "News Editor"
 date: 2026-10-09T11:00:00.000-04:00
 summary: "As Election Day approaches on Nov. 3, Paterson residents have an opportunity to participate in decisions that will shape representation at the state and federal levels. The 2026 general election includes a U.S. Senate race, a congressional contest that directly includes Paterson, and county-level races affecting Passaic County residents."
-image: /assets/images/november-2026-elections-vote.jpg
 tags: "elections, Paterson"
 ---
 With issues such as education, immigration, public safety, housing and the economy part of public discussions, voters can review the candidates and their positions before casting their ballots.
+
+![Illustration of a hand dropping a ballot into a box marked Vote](/assets/images/november-2026-elections-vote.jpg)
 
 ## Who Is Running?
 

@@ -8,13 +8,14 @@ summary: 'Written by PCCC student Jocelyn Millan, the article is a personal
   stop overthinking potential outcomes, take initiative in conversations, and
   recognize that "breaking out of your shell" is a gradual process that involves
   mistakes and growth. '
-image: /assets/images/55caa8_9d9f2cba11e44800afea2b94ee0cef29~mv2.avif
 tags: "student life, student success"
 ---
 > *“Fear has a very concrete power of keeping us from doing and saying the things that are our purpose”*
 > -Luvvie Ajayi Jones
 
 Welcome back everyone! Whether you’re a new or returning student, starting a new school year can be both exciting and nerve-racking. For me, I’m always excited because I love the feeling of a fresh start with new people, classes, schedules, and much more. However, I know a lot of people don’t feel this way. Change can be scary but the way I see it, change gives so much opportunity for self-improvement.
+
+![Illustration of a panther cub hatching from an egg](/assets/images/55caa8_9d9f2cba11e44800afea2b94ee0cef29~mv2.avif)
 
 One of my personal goalsfor this academic year is to not let fear stop me from doing the things I want to do. Something I fear the most is being too anxious to approach new people I am not familiar with. I know a lot of people also have this fear and resort to just not meeting new people at all. However, let this problem be our self-improvement mission for this year and break this self-made barrier.
 

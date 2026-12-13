@@ -1,6 +1,6 @@
 ---
 title: "PCCC Women’s Basketball Team Continues Recruiting Students"
-author: Laura Urtarte
+author: "Laura Rosa-Urtarte"
 author_role: "News Editor"
 date: 2026-10-09T12:00:00.000-04:00
 summary: "The Passaic County Community College women’s basketball team is still looking for students who are interested in joining the team this season."
