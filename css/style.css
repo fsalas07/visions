@@ -153,17 +153,14 @@ a:hover {
     display: block;
 }
 
-/* The logo PNG is 1545x189 with wide white margins around the wordmark.
-   A 575px-max box at a fixed height with object-fit: cover trims only
-   those margins, so the wordmark keeps its size instead of shrinking. */
+/* The masthead SVG is a single line with no side margins: it scales to
+   the column width and keeps its own proportions, so nothing gets cropped. */
 #logo-img {
     display: block;
     width: 100%;
     max-width: 575px;
-    height: 150px;
+    height: auto;
     margin: 0 auto;
-    object-fit: cover;
-    object-position: center;
 }
 
 #header-meta {
@@ -386,12 +383,6 @@ a:hover {
     }
 }
 
-@media (max-width: 575.98px) {
-    #logo-img {
-        height: 90px;
-    }
-}
-
 /* Footer: light band, logo column | link columns with a dark left rule */
 #site-footer {
     background-color: var(--color-footer-bg);
@@ -421,17 +412,13 @@ a:hover {
     margin-bottom: var(--space-2);
 }
 
-/* Same 50px height as before; object-fit trims the PNG's wide side margins.
-   The PNG has an opaque white background: multiply blends it into the
-   footer's gray so no white box shows, while the black wordmark stays black. */
+/* The masthead SVG has a transparent background, so it sits on the footer's gray as is. */
 #footer-logo-img {
     display: block;
     width: 100%;
     max-width: 220px;
-    height: 50px;
+    height: auto;
     margin: 0 auto;
-    object-fit: cover;
-    mix-blend-mode: multiply;
 }
 
 #footer-tagline {
@@ -2228,10 +2215,6 @@ html {
     }
 }
 
-#logo-img {
-    height: clamp(74px, 10vw, 112px);
-}
-
 #utility-nav a,
 #main-nav a {
     font-weight: 600;
@@ -2829,7 +2812,6 @@ html {
 
 @media (min-width: 992px) {
     #logo-img {
-        height: 185px;
         max-width: 640px;
     }
 }
