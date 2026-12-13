@@ -2495,6 +2495,10 @@ html {
     color: var(--color-deck);
 }
 
+.masthead-note + .masthead-note {
+    margin-top: var(--space-2);
+}
+
 @media (min-width: 768px) {
     .staff-leadership .staff-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2882,6 +2886,7 @@ html {
     .front-page #hero .top-col-lead .story-abstract,
     #section-main[data-section] #section-featured .story-abstract {
         order: 3;
+        margin-top: var(--space-2);
     }
 
     .front-page .top-col-lead .story-img,
@@ -2901,9 +2906,9 @@ html {
     float: left;
     font-family: var(--font-serif);
     font-weight: 700;
-    font-size: 3.6em;
-    line-height: 0.85;
-    margin: 0.04em 0.08em 0 0;
+    font-size: 5.1em;
+    line-height: 0.74;
+    margin: 0.07em 0.07em 0 0;
     color: var(--color-text);
 }
 

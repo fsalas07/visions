@@ -17,7 +17,7 @@ Welcome back everyone! Whether you’re a new or returning student, starting a n
 
 ![Illustration of a panther cub hatching from an egg](/assets/images/55caa8_9d9f2cba11e44800afea2b94ee0cef29~mv2.avif)
 
-One of my personal goalsfor this academic year is to not let fear stop me from doing the things I want to do. Something I fear the most is being too anxious to approach new people I am not familiar with. I know a lot of people also have this fear and resort to just not meeting new people at all. However, let this problem be our self-improvement mission for this year and break this self-made barrier.
+One of my personal goals for this academic year is to not let fear stop me from doing the things I want to do. Something I fear the most is being too anxious to approach new people I am not familiar with. I know a lot of people also have this fear and resort to just not meeting new people at all. However, let this problem be our self-improvement mission for this year and break this self-made barrier.
 
 > *“Being quiet is comfortable. Keeping things the way they’ve been is comfortable. And all comfort has done is maintain status quo”.*
 
