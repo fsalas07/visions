@@ -19,29 +19,27 @@
     <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" integrity="sha384-/o6I2CkkWC//PSjvWC/eYN7l3xM3tJm8ZzVkCOfp//W05QcE3mlGskpoHB6XqI+B" crossorigin="anonymous" />
     <script src="https://cdn.jsdelivr.net/npm/marked@18.0.14/lib/marked.umd.js" integrity="sha384-2vpGtuKqJvFlwJqYnf/wUMuzUfhUnYBt9oay0e2yaFcq0Dh6/aEbQ8YAOeKGzlYo" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="../css/style.css?v=9" />
+    <link rel="stylesheet" href="../css/style.css?v=11" />
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
   </head>
   <body>
-    <a class="skip-link" href="#main-content">Skip to content</a>
+    <a class="skip-link" href="#staff-main">Skip to content</a>
 
     <header id="site-header">
       <div id="header-top">
-        <nav id="utility-nav">
+        <nav id="utility-nav" aria-label="Newspaper">
           <a href="about.html">About</a>
           <a href="staff.html">Staff</a>
           <a href="https://forms.cloud.microsoft/r/QqnHuUS5uD" target="_blank" rel="noopener">Submit a Tip</a>
         </nav>
         <div id="header-main">
           <a href="../index.html" id="site-logo">
-            <img src="../assets/images/The Daily Vision (WHITE).png" alt="Visions" id="logo-img" />
+            <img src="../assets/images/The Daily Vision (WHITE).png" alt="The Panther Vision home" id="logo-img" />
           </a>
           <div id="header-meta">
             <span id="current-date"></span>
             <span class="meta-divider">|</span>
             <span id="header-location">Paterson, NJ</span>
-            <span class="meta-divider">|</span>
-            <span id="header-weather">Loading...</span>
           </div>
         </div>
         <div id="header-socials">
@@ -55,9 +53,10 @@
             <span class="nav-toggle-bar"></span>
             <span class="nav-toggle-bar"></span>
             <span class="nav-toggle-bar"></span>
+            <span class="nav-toggle-label">Menu</span>
           </button>
           <div id="nav-panel">
-            <nav id="main-nav">
+            <nav id="main-nav" aria-label="Sections">
               <a href="news.html">News</a>
               <a href="sports.html">Sports</a>
               <a href="opinion.html">Opinion</a>
@@ -65,31 +64,39 @@
               <a href="multimedia.html">Multimedia</a>
               <a href="data.html">Data</a>
               <a href="arts-culture.html">Arts & Culture</a>
-              <a href="off-campus.html" class="nav-off-campus">Off-Campus</a>
+              <a href="off-campus.html">Off-Campus</a>
               <a href="campus-announcements.html">Campus Announcements</a>
               <a href="obituary.html">Obituary</a>
             </nav>
-            <div id="search-bar">
-              <input type="text" placeholder="Search..." aria-label="Search" />
-              <button>Search</button>
-            </div>
+            <form id="search-bar" action="/pages/search.html" method="get" role="search">
+              <input type="search" name="q" placeholder="Search stories" aria-label="Search stories" required />
+              <button type="submit">Search</button>
+            </form>
           </div>
         </div>
       </div>
     </header>
 
-    <a id="main-content"></a>
-    <main id="staff-main">
+    <main id="staff-main" tabindex="-1">
       <div id="staff-container">
         <div id="staff-header">
           <h1 id="staff-title">Write for Us</h1>
         </div>
-        <div style="max-width: 640px; margin: 40px auto; line-height: 1.8;">
+
+        <nav class="newsroom-nav" aria-label="About The Panther Vision">
+          <a href="about.html">About</a>
+          <a href="staff.html">Staff</a>
+          <a href="masthead.html">Masthead</a>
+          <a href="contact.html">Contact</a>
+          <a href="write-for-us.html" aria-current="page">Write for Us</a>
+          <a href="advertise.html">Advertise</a>
+        </nav>
+        <div class="page-prose">
 
           <p>Visions is open to all PCCC students. No prior journalism experience is required. We evaluate on reliability and follow-through, not skill.</p>
           <br>
 
-          <p><strong>How to Join — The Gauge</strong></p>
+          <h2>How to Join — The Gauge</h2>
           <p>Every new writer completes three steps within three weeks of their first meeting.</p>
           <br>
 
@@ -108,42 +115,42 @@
           <p>Complete all three steps within three weeks and you are officially on staff. Miss any step without communicating and you self-select out.</p>
           <br>
 
-          <p><strong>Which Section Is Right for You?</strong></p>
-          <table style="width:100%; border-collapse: collapse; font-size: 14px; margin: 12px 0;">
+          <h2>Which Section Is Right for You?</h2>
+          <table class="section-guide">
             <thead>
-              <tr style="border-bottom: 2px solid #000;">
-                <th style="text-align: left; padding: 8px 12px 8px 0;">If your pitch is...</th>
-                <th style="text-align: left; padding: 8px 0;">You gauge for...</th>
+              <tr>
+                <th scope="col">If your pitch is...</th>
+                <th scope="col">You gauge for...</th>
               </tr>
             </thead>
             <tbody>
-              <tr style="border-bottom: 1px solid #ddd;">
-                <td style="padding: 8px 12px 8px 0;">A campus news story</td>
-                <td style="padding: 8px 0;">News</td>
-              </tr>
-              <tr style="border-bottom: 1px solid #ddd;">
-                <td style="padding: 8px 12px 8px 0;">A personal argument or column</td>
-                <td style="padding: 8px 0;">Opinion</td>
-              </tr>
-              <tr style="border-bottom: 1px solid #ddd;">
-                <td style="padding: 8px 12px 8px 0;">Survey-based or data-driven</td>
-                <td style="padding: 8px 0;">Data</td>
-              </tr>
-              <tr style="border-bottom: 1px solid #ddd;">
-                <td style="padding: 8px 12px 8px 0;">A deep profile or longform piece</td>
-                <td style="padding: 8px 0;">Features</td>
-              </tr>
-              <tr style="border-bottom: 1px solid #ddd;">
-                <td style="padding: 8px 12px 8px 0;">An event or student spotlight</td>
-                <td style="padding: 8px 0;">Arts & Culture</td>
-              </tr>
-              <tr style="border-bottom: 1px solid #ddd;">
-                <td style="padding: 8px 12px 8px 0;">Photos or visual work</td>
-                <td style="padding: 8px 0;">Multimedia</td>
+              <tr>
+                <td>A campus news story</td>
+                <td>News</td>
               </tr>
               <tr>
-                <td style="padding: 8px 12px 8px 0;">Sports coverage or athlete interviews</td>
-                <td style="padding: 8px 0;">Sports</td>
+                <td>A personal argument or column</td>
+                <td>Opinion</td>
+              </tr>
+              <tr>
+                <td>Survey-based or data-driven</td>
+                <td>Data</td>
+              </tr>
+              <tr>
+                <td>A deep profile or longform piece</td>
+                <td>Features</td>
+              </tr>
+              <tr>
+                <td>An event or student spotlight</td>
+                <td>Arts & Culture</td>
+              </tr>
+              <tr>
+                <td>Photos or visual work</td>
+                <td>Multimedia</td>
+              </tr>
+              <tr>
+                <td>Sports coverage or athlete interviews</td>
+                <td>Sports</td>
               </tr>
             </tbody>
           </table>
@@ -210,6 +217,6 @@
       </div>
     </footer>
 
-    <script src="../js/main.js?v=8"></script>
+    <script src="../js/main.js?v=10"></script>
   </body>
 </html>

@@ -151,26 +151,6 @@ function searchArticles(articles, query) {
     .map(r => r.article);
 }
 
-// ── SEARCH BAR WIRING (every page) ──
-function initSearchBars() {
-  document.querySelectorAll('#search-bar').forEach(bar => {
-    const input = bar.querySelector('input');
-    const button = bar.querySelector('button');
-    if (!input || !button) return;
-
-    const go = () => {
-      const q = input.value.trim();
-      if (!q) return;
-      window.location.href = `/pages/search.html?q=${encodeURIComponent(q)}`;
-    };
-
-    button.addEventListener('click', go);
-    input.addEventListener('keydown', e => {
-      if (e.key === 'Enter') go();
-    });
-  });
-}
-
 // ── NAV: MOBILE MENU TOGGLE + CURRENT-PAGE HIGHLIGHT (every page) ──
 // The header markup is identical on every page, so the active link is set
 // here instead of in the HTML. Below 992px the CSS collapses the links behind
@@ -181,9 +161,15 @@ function initNav() {
   const toggle = document.getElementById('nav-toggle');
   if (header && toggle) {
     header.classList.add('nav-ready');
-    toggle.addEventListener('click', () => {
-      const open = header.classList.toggle('nav-open');
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const setMenuOpen = open => {
+      header.classList.toggle('nav-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+    toggle.addEventListener('click', () => setMenuOpen(!header.classList.contains('nav-open')));
+    header.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || toggle.getAttribute('aria-expanded') !== 'true' || !toggle.offsetWidth) return;
+      setMenuOpen(false);
+      toggle.focus();
     });
 
     // Phones hide the utility links and social icons from the header, so copy
@@ -211,27 +197,9 @@ function initNav() {
     const section = new URLSearchParams(window.location.search).get('section');
     if (section) current = section === 'memorial' ? 'obituary' : section;
   }
-  document.querySelectorAll('#main-nav a').forEach(a => {
+  document.querySelectorAll('#main-nav a, #utility-nav a, .nav-extras-utility-nav a').forEach(a => {
     if (pageName(a.getAttribute('href')) === current) a.setAttribute('aria-current', 'page');
   });
-}
-
-// ── INSTAGRAM ROW (every page) ──
-// "Follow us on Instagram" row under the header, built from the header's own
-// Instagram link. style.css only displays it on phones.
-function initInstagramRow() {
-  const header = document.getElementById('site-header');
-  const link = document.querySelector('#header-socials a[href*="instagram.com"]');
-  if (!header || !link) return;
-  const row = document.createElement('a');
-  row.className = 'promo-row';
-  row.href = link.href;
-  row.target = '_blank';
-  row.rel = 'noopener';
-  row.innerHTML = `
-    <span class="promo-icon promo-icon-instagram"><i class="fab fa-instagram"></i></span>
-    <span class="promo-text">Follow us on Instagram</span>`;
-  header.after(row);
 }
 
 // ── RENDER SEARCH RESULTS PAGE ──
@@ -244,15 +212,14 @@ async function renderSearchPage() {
 
   const headingEl = document.getElementById('search-query-display');
   const emptyEl = document.getElementById('search-empty');
-  const input = document.querySelector('#search-bar input');
-  if (input) input.value = query;
+  document.querySelectorAll('input[name=q]').forEach(input => { input.value = query; });
 
   if (headingEl) headingEl.textContent = query ? `Results for "${query}"` : 'Search';
 
   if (!query) {
     if (emptyEl) {
       const textEl = document.getElementById('search-empty-text');
-      if (textEl) textEl.textContent = 'Type something in the search bar above to get started.';
+      if (textEl) textEl.textContent = 'Enter a headline, topic, or name to find stories.';
       emptyEl.style.display = 'flex';
     }
     document.body.classList.add('content-loaded');
@@ -332,26 +299,9 @@ function setDate() {
   el.textContent = now.toLocaleDateString('en-US', options);
 }
 
-async function setWeather() {
-  const el = document.getElementById('header-weather');
-  if (!el) return;
-  try {
-    const res = await fetch('https://wttr.in/Paterson,NJ?format=j1');
-    const data = await res.json();
-    const temp = data.current_condition[0].temp_F;
-    const desc = data.current_condition[0].weatherDesc[0].value;
-    el.textContent = `${desc} ${temp}°F`;
-  } catch {
-    el.textContent = '';
-  }
-}
-
 // ── RENDER HOMEPAGE HERO ──
 // ── RENDER TOP STORIES ──
-// Seven top stories across every section in the Princetonian top-zone grid:
-// row 1 = featured (7/12) | two text-only stories (5/12); row 2 = two stories
-// with images (5/12) | two stories with images (7/12). The Lead-flagged
-// article always takes the featured slot.
+// Keep the lead and two supporting headlines above the four-story row.
 async function renderTopStories() {
   const heroEl = document.getElementById('hero-left');
   if (!heroEl) return;
@@ -380,19 +330,19 @@ async function renderTopStories() {
 
   const [lead, ...rest] = picked;
   const side = rest.slice(0, 2);
-  const left = rest.slice(2, 4);
-  const right = rest.slice(4, 6);
-  const column = (cls, stories) => stories.length ? `<div class="top-col ${cls}">${stories.join('')}</div>` : '';
+  const more = rest.slice(2);
 
   heroEl.innerHTML = `
     <div class="top-row top-row-1">
-      ${column('top-col-lead', [aboveStory(lead, { size: 'lg', image: true, abstract: true, kicker: true })])}
-      ${column('top-col-side', side.map(a => aboveStory(a, { size: 'md', image: false, abstract: true, kicker: true })))}
+      <div class="top-col top-col-lead">
+        ${aboveStory(lead, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: true })}
+      </div>
+      ${side.length ? `<div class="top-col top-col-side">
+        ${side.map(a => aboveStory(a, { size: 'md', image: false, abstract: true, kicker: true })).join('')}
+      </div>` : ''}
     </div>
-    ${left.length || right.length ? `
-    <div class="top-row top-row-2">
-      ${column('top-col-left', left.map(a => aboveStory(a, { size: 'md', image: true, abstract: true, kicker: true })))}
-      ${column('top-col-right', right.map(a => aboveStory(a, { size: 'md', image: true, abstract: false, kicker: true })))}
+    ${more.length ? `<div class="front-page-grid">
+      ${more.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: true })).join('')}
     </div>` : ''}`;
 }
 
@@ -447,7 +397,10 @@ async function renderSmallStrip(section, containerId) {
   if (!el) return;
   const articles = await fetchArticles(section);
   const unused = getUnused(articles);
-  if (!unused.length) return;
+  if (!unused.length) {
+    el.hidden = true;
+    return;
+  }
   const picked = unused.slice(0, 2);
   markUsed(picked);
   const grid = el.querySelector('.small-strip-grid');
@@ -489,12 +442,12 @@ function storyRow(a, url, section) {
 // (author | KICKER | time), optional image, optional abstract. size sets the
 // headline scale: lg 32/34, md 22/24, sm 18/20. The kicker keeps Opinion
 // visibly labeled wherever sections are mixed (top zone).
-function aboveStory(a, { size, image, imageFirst = false, abstract, kicker }) {
+function aboveStory(a, { size, image, imageFirst = false, abstract, kicker, heading = 'h3', lazy = false }) {
   const kick = kicker ? ` <span class="meta-divider">|</span> <span class="section-tag">${sectionLabel(a.section)}</span>` : '';
-  const img = image ? storyImage(a, a.url) : '';
+  const img = image ? storyImage(a, a.url, lazy) : '';
   return `
     <article class="story story-above story-${size}${imageFirst ? ' image-first' : ''}">
-      <h3 class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></h3>
+      <${heading} class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></${heading}>
       <div class="story-byline">${escapeHtml(a.author)}${kick} <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>
       ${img}
       ${abstract && a.summary ? `<p class="story-abstract">${escapeHtml(a.summary)}</p>` : ''}
@@ -515,70 +468,58 @@ function latestBlock(articles) {
 }
 
 // ── RENDER SECTION PAGE ──
-// Princetonian section list: the newest story as a large top story, then every
-// other story as a picture-left row, with a 330px "Latest" sidebar (5 newest
-// stories from other sections) alongside. A section with no stories yet shows
-// only "Latest", full width. 20 stories per page; pagination only past 20.
 async function renderSectionPage() {
-  const el = document.getElementById('section-main');
+  const el = document.querySelector('#section-main[data-section]');
   if (!el) return;
-  const titleEl = document.getElementById('section-title');
-  if (!titleEl) return;
-  const section = titleEl.textContent.toLowerCase().replace(' & ', '-').replace(' ', '-');
-  const articles = await fetchArticles(section);
-
-  const linkTo = a => `article.html?section=${encodeURIComponent(section)}&slug=${encodeURIComponent(a.slug)}`;
-
-  const PER_PAGE = 20;
-  const pageCount = Math.max(1, Math.ceil(articles.length / PER_PAGE));
+  const { section, layout } = el.dataset;
+  const sectionArticles = await loadSection(section);
+  const all = await fetchAllArticlesFlat();
+  const articles = sectionArticles || [];
+  const perPage = 20;
+  const pageCount = Math.max(1, Math.ceil(articles.length / perPage));
   const requested = parseInt(new URLSearchParams(window.location.search).get('page'), 10) || 1;
   const page = Math.min(Math.max(requested, 1), pageCount);
-  const onPage = articles.slice((page - 1) * PER_PAGE, page * PER_PAGE);
-
+  const onPage = articles.slice((page - 1) * perPage, page * perPage);
   const featured = page === 1 ? onPage[0] : null;
-  const mainList = page === 1 ? onPage.slice(1) : onPage;
+  const mainList = featured ? onPage.slice(1) : onPage;
 
-  // Memorial stays out of "Latest", as it stays off the homepage.
-  const latest = (await fetchAllArticlesFlat())
+  const latest = all
     .filter(a => a.section !== section && a.section !== 'memorial')
     .sort((a, b) => new Date(b.date) - new Date(a.date))
     .slice(0, 5);
 
   const top = document.getElementById('section-top');
-  if (top) {
-    if (featured) {
-      const url = linkTo(featured);
-      top.querySelector('#section-featured').innerHTML = `
-        <article class="story story-top">
-          <h2 class="story-headline"><a href="${escapeHtml(url)}">${escapeHtml(featured.title)}</a></h2>
-          ${storyByline(featured, true)}
-          ${storyImage(featured, url)}
-          <p class="story-abstract">${escapeHtml(featured.summary)}</p>
-        </article>`;
-    }
-    top.hidden = !featured;
+  if (featured) {
+    top.querySelector('#section-featured').innerHTML =
+      aboveStory(featured, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: false, heading: 'h2' });
   }
+  top.hidden = !featured;
 
-  const row2 = document.getElementById('section-row2');
+  const status = document.getElementById('section-status');
+  status.hidden = articles.length > 0;
+  status.textContent = sectionArticles ? 'No stories have been published in this section yet.' : 'This section is temporarily unavailable. Please try again shortly.';
+
+  const row = document.getElementById('section-row2');
   const list = document.getElementById('section-list');
   const right = document.getElementById('section-right');
-  if (row2 && list && right) {
-    list.innerHTML = mainList.map(a => storyRow(a, linkTo(a), section)).join('');
-    if (pageCount > 1) {
-      list.innerHTML += `
-        <nav class="section-pagination">
-          ${page > 1 ? `<a href="?page=${page - 1}">‹ Previous</a>` : ''}
-          ${page < pageCount ? `<a href="?page=${page + 1}">Next ›</a>` : ''}
-        </nav>`;
-    }
-    right.innerHTML = latest.length ? latestBlock(latest) : '';
-    list.hidden = !mainList.length;
-    right.hidden = !latest.length;
-    row2.classList.toggle('latest-only', !articles.length);
-    row2.hidden = !featured && list.hidden && right.hidden;
+  const items = mainList.map(article => layout === 'visual'
+    ? aboveStory(article, { size: 'md', image: true, imageFirst: true, abstract: true, kicker: false, heading: 'h2', lazy: true })
+    : storyRow(article, article.url, section)).join('');
+  list.innerHTML = `<div class="section-stories">${items}</div>`;
+  if (pageCount > 1) {
+    list.innerHTML += `
+      <nav class="section-pagination" aria-label="Section pages">
+        ${page > 1 ? `<a href="?page=${page - 1}">‹ Previous</a>` : ''}
+        <span>Page ${page} of ${pageCount}</span>
+        ${page < pageCount ? `<a href="?page=${page + 1}">Next ›</a>` : ''}
+      </nav>`;
   }
-
-  document.body.classList.add('content-loaded');
+  right.innerHTML = latest.length ? latestBlock(latest) : '';
+  list.hidden = !mainList.length;
+  right.hidden = !latest.length;
+  document.getElementById('section-body').hidden = !featured && !mainList.length;
+  row.classList.toggle('latest-only', !articles.length || !latest.length);
+  row.hidden = !featured && list.hidden && right.hidden;
 }
 
 // ── RENDER ARTICLE PAGE ──
@@ -628,13 +569,19 @@ async function fillMoreFromSection() {
     others.map(a => storyRow(a, a.url, section)).join('');
 }
 
-// Tall photos would lose a big slice in the landscape thumbnails, so they are
-// shown whole, centered on a neutral background (.fit-whole in style.css).
-document.addEventListener('load', e => {
-  const img = e.target;
-  if (img.tagName === 'IMG' && img.matches('.story-img, .tribute-img') && img.naturalHeight > img.naturalWidth * 1.1) {
-    img.classList.add('fit-whole');
+// Give portrait lead photos a layout that preserves the original framing.
+document.addEventListener('load', event => {
+  const image = event.target;
+  if (image.matches?.('.top-col-lead .story-img, #section-featured .story-img') && image.naturalHeight > image.naturalWidth) {
+    image.closest('.story-above').classList.add('portrait-lead');
   }
+}, true);
+
+// A missing image should leave the story readable without an empty frame.
+document.addEventListener('error', event => {
+  const image = event.target;
+  if (image.matches?.('.story-img')) image.closest('.story-thumb')?.remove();
+  if (image.matches?.('img.tribute-img')) image.remove();
 }, true);
 
 // Copy-link buttons (article pages).
@@ -739,9 +686,7 @@ async function renderObituaryPage() {
     <div class="tribute-card">
       ${a.image
         ? `<img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.title)}" class="tribute-img" />`
-        : `<div class="tribute-img" style="background:#f0f0f0;display:flex;align-items:center;justify-content:center;">
-             <span style="font-size:11px;color:#aaa;font-family:Georgia,serif;">No Image</span>
-           </div>`
+        : ''
       }
       <div class="tribute-text">
         <span class="tribute-tag">Tribute</span>
@@ -760,10 +705,7 @@ async function renderObituaryPage() {
 // ── INIT ──
 document.addEventListener('DOMContentLoaded', () => {
   setDate();
-  setWeather();
-  initSearchBars();
   initNav();
-  initInstagramRow();
 
   // Each page reveals its content (opacity) via 'content-loaded'. Add it even
   // if rendering fails, so a single error can't leave the page blank.
@@ -780,6 +722,9 @@ document.addEventListener('DOMContentLoaded', () => {
       await renderSmallStrip('features', 'features-strip');
       await renderSmallStrip('data', 'data-strip');
       await renderSmallStrip('multimedia', 'multimedia-strip');
+      await renderSmallStrip('arts-culture', 'arts-strip');
+      await renderSmallStrip('off-campus', 'off-campus-strip');
+      await renderSmallStrip('campus-announcements', 'announcements-strip');
     })().finally(reveal);
   }
   if (document.getElementById('obituary-tributes')) {

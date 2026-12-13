@@ -19,30 +19,28 @@
     <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" integrity="sha384-/o6I2CkkWC//PSjvWC/eYN7l3xM3tJm8ZzVkCOfp//W05QcE3mlGskpoHB6XqI+B" crossorigin="anonymous" />
     <script src="https://cdn.jsdelivr.net/npm/marked@18.0.14/lib/marked.umd.js" integrity="sha384-2vpGtuKqJvFlwJqYnf/wUMuzUfhUnYBt9oay0e2yaFcq0Dh6/aEbQ8YAOeKGzlYo" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="../css/style.css?v=9" />
+    <link rel="stylesheet" href="../css/style.css?v=11" />
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
   </head>
   <body>
-    <a class="skip-link" href="#main-content">Skip to content</a>
+    <a class="skip-link" href="#section-main">Skip to content</a>
 
     <!-- HEADER -->
     <header id="site-header">
       <div id="header-top">
-        <nav id="utility-nav">
+        <nav id="utility-nav" aria-label="Newspaper">
           <a href="about.html">About</a>
           <a href="staff.html">Staff</a>
           <a href="https://forms.cloud.microsoft/r/QqnHuUS5uD" target="_blank" rel="noopener">Submit a Tip</a>
         </nav>
         <div id="header-main">
           <a href="../index.html" id="site-logo">
-            <img src="../assets/images/The Daily Vision (WHITE).png" alt="Visions" id="logo-img" />
+            <img src="../assets/images/The Daily Vision (WHITE).png" alt="The Panther Vision home" id="logo-img" />
           </a>
           <div id="header-meta">
             <span id="current-date"></span>
             <span class="meta-divider">|</span>
             <span id="header-location">Paterson, NJ</span>
-            <span class="meta-divider">|</span>
-            <span id="header-weather">Loading...</span>
           </div>
         </div>
         <div id="header-socials">
@@ -56,9 +54,10 @@
             <span class="nav-toggle-bar"></span>
             <span class="nav-toggle-bar"></span>
             <span class="nav-toggle-bar"></span>
+            <span class="nav-toggle-label">Menu</span>
           </button>
           <div id="nav-panel">
-            <nav id="main-nav">
+            <nav id="main-nav" aria-label="Sections">
               <a href="news.html">News</a>
               <a href="sports.html">Sports</a>
               <a href="opinion.html">Opinion</a>
@@ -66,22 +65,21 @@
               <a href="multimedia.html">Multimedia</a>
               <a href="data.html">Data</a>
               <a href="arts-culture.html">Arts & Culture</a>
-              <a href="off-campus.html" class="nav-off-campus">Off-Campus</a>
+              <a href="off-campus.html">Off-Campus</a>
               <a href="campus-announcements.html">Campus Announcements</a>
               <a href="obituary.html">Obituary</a>
             </nav>
-            <div id="search-bar">
-              <input type="text" placeholder="Search..." aria-label="Search" />
-              <button>Search</button>
-            </div>
+            <form id="search-bar" action="/pages/search.html" method="get" role="search">
+              <input type="search" name="q" placeholder="Search stories" aria-label="Search stories" required />
+              <button type="submit">Search</button>
+            </form>
           </div>
         </div>
       </div>
     </header>
 
     <!-- SECTION PAGE -->
-    <a id="main-content"></a>
-    <main id="section-main">
+    <main id="section-main" tabindex="-1" data-section="news" data-layout="reporting">
 
       <div id="section-header">
         <h1 id="section-title">News</h1>
@@ -89,6 +87,7 @@
 
       <!-- Top story, then every other story as a picture-left list, with the
            "Latest" sidebar alongside (filled by renderSectionPage in js/main.js) -->
+      <p id="section-status" class="page-status" hidden></p>
       <div id="section-row2">
         <div id="section-body">
           <div id="section-top">
@@ -153,6 +152,6 @@
       </div>
     </footer>
 
-    <script src="../js/main.js?v=8"></script>
+    <script src="../js/main.js?v=10"></script>
   </body>
 </html>

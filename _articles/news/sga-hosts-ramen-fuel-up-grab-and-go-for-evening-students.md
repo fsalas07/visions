@@ -14,8 +14,6 @@ SGA planned the event specifically for evening students because campus activitie
 
 More than 60 students attended. The turnout showed that students were interested in opportunities designed with their schedules in mind. The lounge also provided a comfortable place for students to pause between responsibilities and spend time around other members of the campus community.
 
-![Students gather around the SGA ramen table in the Lounge at Academic Hall](/assets/images/sga-ramen-fuel-up-2026-2.jpg "Students line up at the ramen table during the evening event.")
-
 Conversation with students during the event also helped SGA learn more about how students view the organization. Some students shared that they were not familiar with SGA or what it does on campus. That feedback highlighted the importance of making SGA more visible and helping students learn about its role, resources, events, and opportunities to get involved. Informal conversations at events can help SGA understand what students know and what information may be harder for them to find.
 
 The event was not only about providing ramen. It also created an opportunity for SGA to meet students, hear from them, and build connections outside of the classroom. When students can stop by without needing to stay for a long program, it can make campus activities easier to fit into a busy evening.
