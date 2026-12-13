@@ -1,7 +1,7 @@
 ---
 title: "Everyone Wants to Go Somewhere. Do You Know How to Get There?"
 author: Xavier Santiago
-author_role: "Opinions Editor"
+author_role: "Former Opinions Editor for Visions"
 date: 2026-10-24T10:00:00.000-04:00
 summary: "Most students know their destination but not the road. The opportunities at a community college don't announce themselves, so you have to walk through the open doors."
 tags: "student success"

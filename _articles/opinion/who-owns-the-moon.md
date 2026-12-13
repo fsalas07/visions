@@ -1,7 +1,7 @@
 ---
 title: "Who Owns the Moon?"
 author: "Xavier Santiago"
-author_role: "Opinions Editor"
+author_role: "Former Opinions Editor for Visions"
 date: 2026-11-23T09:00:00.000-05:00
 summary: "The law on the books is simple: no one owns the Moon. What that rule does not answer is what happens when governments and private companies start building real infrastructure there."
 image: /assets/images/who-owns-the-moon-mining.jpg

@@ -1,7 +1,7 @@
 ---
 title: "Two Clocks to Midnight"
 author: Xavier Santiago
-author_role: "Opinions Editor"
+author_role: "Former Opinions Editor for Visions"
 date: 2026-11-03T10:00:00.000-05:00
 summary: "AI is straining the grid while birth rates shrink the workforce that has to build and run it. The same clean-energy buildout may be the one road across."
 tags: "science & technology"

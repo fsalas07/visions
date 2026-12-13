@@ -1,7 +1,7 @@
 ---
 title: "Leadership Is What You Give: Lessons from the Circle of Change"
 author: "Xavier Santiago"
-author_role: "Opinions Editor"
+author_role: "Former Opinions Editor for Visions"
 date: 2026-11-23T10:00:00.000-05:00
 summary: "Xavier Santiago's takeaways from the 2026 Circle of Change Leadership Experience: leadership is what you provide to other people, not a title."
 image: /assets/images/circle-of-change-2026-stage.jpg
