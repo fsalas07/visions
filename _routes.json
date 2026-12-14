@@ -6,6 +6,8 @@
     "/sitemap.xml",
     "/_articles",
     "/_articles/*",
+    "/_archive",
+    "/_archive/*",
     "/workers",
     "/workers/*",
     "/pages/article",
