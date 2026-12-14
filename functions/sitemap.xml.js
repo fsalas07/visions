@@ -6,6 +6,7 @@ import { fetchSectionList } from './_lib/api.js';
 const STATIC_PAGES = [
   '/',
   '/pages/news',
+  '/pages/events',
   '/pages/sports',
   '/pages/opinion',
   '/pages/features',

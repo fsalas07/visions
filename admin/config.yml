@@ -187,3 +187,15 @@ collections:
       - { label: "Tags", name: "tags", widget: "string", required: false, hint: "Optional. Topics separated by commas, for example: campus life, budget. Each tag gets its own page." }
       - { label: "Correction", name: "correction", widget: "text", required: false, hint: "Optional. If the story was corrected, write the correction here. It is shown at the bottom of the story." }
       - { label: "Body", name: "body", widget: "markdown", hint: "Photo captions: when you insert an image, whatever you type in its Title box shows as the caption under the photo. Do not type the caption as a separate line of text." }
+
+  - name: "calendar"
+    label: "Campus Calendar"
+    editor:
+      preview: false
+    files:
+      - name: "departments"
+        label: "Department Events"
+        file: "assets/department-events.json"
+        format: "json"
+        fields:
+          - { label: "Department events", name: "schedule", widget: "department-calendar", required: false }

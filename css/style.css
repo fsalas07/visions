@@ -95,7 +95,7 @@ body {
     font-family: var(--font-sans);
     font-size: 17px;
     line-height: 1.5;
-    background-color: #ffffff;
+    background-color: var(--surface, #fff);
     color: var(--color-text);
 }
 
@@ -163,7 +163,7 @@ main[tabindex="-1"]:focus-visible {
     align-items: center;
     flex: none;
     padding-inline: 16px;
-    background: var(--color-accent);
+    background: #bb1119;
     font-size: 13px;
     font-weight: 700;
     letter-spacing: .08em;
@@ -321,7 +321,7 @@ main[tabindex="-1"]:focus-visible {
     font-family: var(--font-sans);
     font-size: var(--fs-header-link);
     line-height: var(--lh-header-link);
-    color: #555;
+    color: var(--muted, #555);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -349,7 +349,7 @@ main[tabindex="-1"]:focus-visible {
 
 /* Nav band: full width, 1px dark rules above and below */
 #header-bottom {
-    background-color: #fff;
+    background-color: var(--surface, #fff);
     border-top: 1px solid var(--color-border-dark);
     border-bottom: 1px solid var(--color-border-dark);
 }
@@ -417,7 +417,7 @@ main[tabindex="-1"]:focus-visible {
     padding: 0 var(--space-2);
     border: 1px solid var(--color-accent);
     border-radius: 0;
-    background-color: var(--color-accent);
+    background-color: #bb1119;
     color: #fff;
     font-family: var(--font-sans);
     font-size: 12px;
@@ -1151,7 +1151,7 @@ main[tabindex="-1"]:focus-visible {
     font-family: var(--font-serif);
     font-size: var(--fs-abstract);
     line-height: var(--lh-abstract);
-    color: #444;
+    color: var(--muted, #444);
 }
 
 /* ── SECTION PAGE ── */
@@ -1232,7 +1232,7 @@ main[tabindex="-1"]:focus-visible {
     aspect-ratio: 4 / 3;
     object-fit: cover;
     object-position: center 15%;
-    background: #f2f2f2;
+    background: var(--subtle, #f2f2f2);
 }
 
 /* Main-list items: picture on the left (4/12), text on the right (8/12) */
@@ -1501,7 +1501,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
 
 .staff-bio {
     font-family: var(--font-serif);
-    color: #444;
+    color: var(--muted, #444);
 }
 
 /* ── OBITUARY PAGE ── */
@@ -1577,7 +1577,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
 #obituary-title {
     font-family: var(--font-serif);
     font-size: 15px;
-    color: #555;
+    color: var(--muted, #555);
     font-style: italic;
     letter-spacing: 0.03em;
 }
@@ -1586,7 +1586,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     font-family: var(--font-serif);
     font-size: 16px;
     line-height: 1.75;
-    color: #333;
+    color: var(--muted, #333);
     max-width: 620px;
     margin: 8px auto 0;
 }
@@ -1595,7 +1595,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     display: inline-block;
     margin-top: 8px;
     padding: 12px 28px;
-    background-color: var(--color-accent);
+    background-color: #bb1119;
     color: #fff;
     font-family: var(--font-sans);
     font-size: 13px;
@@ -1689,13 +1689,13 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     font-family: var(--font-serif);
     font-size: 14px;
     line-height: 1.5;
-    color: #444;
+    color: var(--muted, #444);
 }
 
 .tribute-meta {
     font-family: var(--font-sans);
     font-size: 12px;
-    color: #555;
+    color: var(--muted, #555);
 }
 
 /* ── EMPTY STATE ── */
@@ -1711,7 +1711,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
 #obituary-empty p {
     font-family: var(--font-serif);
     font-size: 15px;
-    color: #555;
+    color: var(--muted, #555);
 }
 
 .obituary-empty-link {
@@ -1804,7 +1804,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     #header-meta {
         font-size: 13px;
         font-weight: 400;
-        color: #595959;
+        color: var(--muted, #595959);
     }
 
     /* Menu: centered stack of section links, then search, then extras */
@@ -2042,7 +2042,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
 }
 
 .article-tags a:hover {
-  background: #f0f0f0;
+  background: var(--subtle, #f0f0f0);
 }
 
 .article-share {
@@ -2303,7 +2303,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
 
 #site-footer {
     border-top: 1px solid var(--color-border-dark);
-    background-color: #faf9f7;
+    background-color: var(--subtle, #faf9f7);
 }
 
 #footer-inner {
@@ -2447,7 +2447,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
 }
 
 .search-page-form button {
-    background: var(--color-accent);
+    background: #bb1119;
     border-color: var(--color-accent);
     color: white;
     cursor: pointer;
@@ -2466,7 +2466,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     padding: 8px;
     font: 16px var(--font-sans);
     color: var(--color-text);
-    background: white;
+    background: var(--surface, white);
     border: 1px solid var(--color-border-gray);
 }
 
@@ -2486,7 +2486,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     display: block;
     margin: 22px auto;
     padding: 12px 22px;
-    background: white;
+    background: var(--surface, white);
     border: 1px solid currentColor;
     color: var(--color-accent);
     cursor: pointer;
@@ -2552,7 +2552,7 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #f2f0ec;
+    background: var(--subtle, #f2f0ec);
     color: var(--color-accent);
     font: 700 clamp(30px, 4vw, 46px)/1 var(--font-serif);
     letter-spacing: 0.06em;
@@ -3059,4 +3059,110 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
         font-size: 20px;
         line-height: 28px;
     }
+}
+
+/* Reader controls. The printed paper always uses black type on white. */
+@media screen {
+    :root[data-theme="dark"] {
+        color-scheme: dark;
+        --color-text: #f3f0ea;
+        --color-headline-hover: #fff;
+        --color-accent: #ff858c;
+        --color-rule-dark: #aaa;
+        --color-deck: #c5c6ca;
+        --color-border-dark: #888c91;
+        --color-border-gray: #888;
+        --color-border-light: #424348;
+        --color-hr: #45464a;
+        --color-promo-divider: #555;
+        --color-footer-bg: #202226;
+        --color-nav: #eeeeef;
+        --color-nav-hover: #fff;
+        --color-byline-hover: #cdd0d5;
+        --surface: #17181b;
+        --subtle: #282a2f;
+        --muted: #c3c5ca;
+    }
+    [data-theme="dark"] :is(#logo-img, #footer-logo-img) { filter: invert(1); }
+    [data-theme="dark"] :focus-visible { outline-color: #8cc6ff; }
+    [data-theme="dark"] :is(#filter-empty-text, #search-empty-text) { color: var(--muted) !important; }
+    [data-theme="dark"] .skip-link { background: var(--surface); color: var(--color-text); }
+    :root { --reading-size: 20px; }
+    :root[data-size="Small"] { --reading-size: 16px; }
+    :root[data-size="Large"] { --reading-size: 23px; }
+    :root[data-size="Extra large"] { --reading-size: 27px; }
+    @media (max-width: 767px) {
+        :root[data-size="Standard"] { --reading-size: 18px; }
+    }
+    #article-body, #article-body :is(p, li), .reading-sample {
+        font: var(--reading-size)/1.55 var(--font-serif);
+    }
+    #article-body blockquote p { font-size: calc(var(--reading-size) * 1.18); line-height: 1.4; }
+    :root:is([data-size="Large"],[data-size="Extra large"]) :is(.story-abstract,.page-prose,.page-prose p) {
+        font-size: calc(var(--reading-size) * .87);
+        line-height: 1.5;
+    }
+}
+
+.reading-button, .reading-dialog button, .events-page button {
+    background: transparent;
+    color: inherit;
+    font: 600 15px var(--font-sans);
+    border: 1px solid var(--color-border-light);
+    padding: 8px 12px;
+    cursor: pointer;
+}
+.reading-button {
+    font: 700 17px var(--font-serif);
+    padding: 0 14px 0 4px;
+    border: 0;
+    border-right: 1px solid var(--color-border-light);
+}
+.reading-button:hover, .events-page button:hover { color: var(--color-accent); }
+#header-socials { align-items: center; }
+#nav-inner { position: relative; }
+#nav-inner .reading-button { position: absolute; top: 0; right: 12px; height: 44px; padding: 0 8px; border: 0; }
+.reading-dialog {
+    width: min(420px, 94vw);
+    background: var(--surface, white);
+    color: var(--color-text);
+    border: 0;
+    border-top: 4px solid #bb1119;
+    margin: auto;
+    padding: 24px;
+}
+.reading-dialog::backdrop { background: #0008; }
+.reading-dialog h2 { font: bold 25px var(--font-serif); }
+.reading-dialog fieldset { border: 0; margin-top: 20px; display: flex; flex-wrap: wrap; gap: 4px; }
+.reading-dialog legend { font-weight: 600; margin-bottom: 6px; }
+.reading-dialog button { flex: 1 0 auto; }
+.reading-dialog button[aria-pressed="true"] { background: var(--color-text); color: var(--surface, white); }
+.reading-dialog form button { width: 100%; background: #bb1119; color: white; border: none; }
+.reading-sample { margin: 20px 0; }
+
+.events-page { padding-top: 30px; }
+.events-title, .month-controls, .calendar-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.events-title { padding-bottom: 16px; border-bottom: 3px double currentColor; flex-wrap: wrap; }
+.events-title h1 { font: 700 clamp(32px, 5vw, 48px) var(--font-serif); }
+.events-title a, #agenda button { color: var(--color-accent); font-weight: 600; }
+.calendar-layout { display: grid; grid-template-columns: minmax(300px, 38%) 1fr; gap: 6%; margin-top: 28px; }
+.events-page h2 { font: 700 23px var(--font-serif); }
+.month-controls button { font-size: 24px; line-height: 1; }
+#days { display: grid; grid-template-columns: repeat(7,1fr); margin: 16px auto; text-align: center; }
+#days b { font-size: 13px; padding-block: 8px; color: var(--color-deck); }
+#days button { min-height: 44px; padding: 0; position: relative; border: 0; border-top: 1px solid var(--color-border-light); }
+#days .has-event::after { content: ''; position: absolute; width: 5px; height: 5px; bottom: 4px; left: calc(50% - 2px); background: var(--color-accent); border-radius: 50%; }
+#days [aria-current] { outline: 1px solid var(--color-accent); outline-offset: -2px; }
+#days [aria-pressed="true"] { background: #bb1119; color: white; }
+#days [aria-pressed="true"]::after { background: white; }
+.calendar-note { font-size: 15px; margin-top: 18px; color: var(--color-deck); }
+#agenda-title { margin: 4px 0 16px; }
+#agenda article { border-top: 1px solid var(--color-border-gray); padding: 18px 0; }
+#agenda span { color: var(--color-accent); text-transform: uppercase; font: 700 14px var(--font-sans); }
+#agenda h3 { font: 700 24px/1.16 var(--font-serif); margin: 5px 0; }
+#agenda p { font-size: 16px; }
+#agenda button { padding: 8px 0; border: 0; }
+@media (max-width: 767px) {
+    .calendar-layout { display: block; }
+    #agenda-title { margin-top: 26px; }
 }
