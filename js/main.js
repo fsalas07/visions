@@ -34,7 +34,7 @@ function escapeHtml(s) {
 }
 
 // Headlines from the CMS often use straight quotes; show typographic ones.
-// Mirrored in functions/pages/article.js.
+// Mirrored in functions/_lib/render.js.
 function smartQuotes(s) {
   return String(s ?? '')
     .replace(/'(?=\d\d(s|\b))/g, '\u2019')
@@ -82,13 +82,17 @@ function writeCache(key, value) {
 
 // Returns null when the section could not be loaded (network error, Worker
 // error), so callers can tell a failure from an empty section.
-async function loadSection(section) {
-  const cacheKey = `articles-${section}`;
-  const cached = readCache(cacheKey);
+// list: listings only need titles, summaries and images, so they ask the API
+// to leave out the article bodies (search still needs them). A full copy
+// already in the cache serves a listing too.
+async function loadSection(section, { list = false } = {}) {
+  const fullKey = `articles-${section}`;
+  const cacheKey = list ? `articles-list-${section}` : fullKey;
+  const cached = readCache(cacheKey) || (list ? readCache(fullKey) : null);
   if (cached) return cached;
 
   try {
-    const res = await fetch(`${WORKER_URL}?section=${encodeURIComponent(section)}`);
+    const res = await fetch(`${WORKER_URL}?section=${encodeURIComponent(section)}${list ? '&fields=list' : ''}`);
     if (!res.ok) return null;
     const articles = await res.json();
     if (!Array.isArray(articles)) return null;
@@ -100,8 +104,8 @@ async function loadSection(section) {
   }
 }
 
-async function fetchArticles(section) {
-  return (await loadSection(section)) || [];
+async function fetchArticles(section, options) {
+  return (await loadSection(section, options)) || [];
 }
 
 // ── FETCH ALL ARTICLES (SITE-WIDE, FOR SEARCH) ──
@@ -505,13 +509,15 @@ function latestBlock(articles) {
 }
 
 // ── RENDER SECTION PAGE ──
+// functions/pages/[section].js renders the same page on the server (and sets
+// data-ssr); this only runs when that render was unavailable.
 async function renderSectionPage() {
   const el = document.querySelector('#section-main[data-section]');
-  if (!el) return;
+  if (!el || el.hasAttribute('data-ssr')) return;
   const { section, layout } = el.dataset;
-  const sectionRequest = loadSection(section);
+  const sectionRequest = loadSection(section, { list: true });
   const otherSections = EDITORIAL_SECTIONS.filter(name => name !== section);
-  const latestRequest = Promise.all(otherSections.map(loadSection));
+  const latestRequest = Promise.all(otherSections.map(name => loadSection(name, { list: true })));
   const sectionArticles = await sectionRequest;
   const articles = [...(sectionArticles || [])];
   // A story flagged Lead (CMS Homepage Priority) also leads its section front.
@@ -610,7 +616,7 @@ async function fillMoreFromSection() {
   if (!el || el.children.length) return;
   const { section, slug } = el.dataset;
   // "Hidden" stories (e.g. a death notice) stay out of unrelated story trays.
-  const others = ((await loadSection(section)) || [])
+  const others = ((await loadSection(section, { list: true })) || [])
     .filter(a => a.slug !== slug && a.homepage_priority !== 'Hidden').slice(0, 3);
   if (!others.length) return;
   el.innerHTML = `<h2 class="more-heading">More from ${sectionLabel(section)}</h2>` +
@@ -618,20 +624,21 @@ async function fillMoreFromSection() {
 }
 
 // Give portrait lead photos a layout that preserves the original framing.
+const LEAD_IMAGES = '.top-col-lead .story-img, #section-featured .story-img';
+function markPortraitLead(image) {
+  if (image.naturalHeight > image.naturalWidth) image.closest('.story-above').classList.add('portrait-lead');
+}
 document.addEventListener('load', event => {
-  const image = event.target;
-  if (image.matches?.('.top-col-lead .story-img, #section-featured .story-img') && image.naturalHeight > image.naturalWidth) {
-    image.closest('.story-above').classList.add('portrait-lead');
-  }
+  if (event.target.matches?.(LEAD_IMAGES)) markPortraitLead(event.target);
 }, true);
 
 // A missing image should leave the story readable without an empty frame.
-document.addEventListener('error', event => {
-  const image = event.target;
+function dropBrokenImage(image) {
   if (image.matches?.('.story-img')) image.closest('.story-thumb')?.remove();
   if (image.matches?.('img.tribute-img')) image.remove();
   if (image.matches?.('#article-hero-img img')) image.closest('#article-hero-img')?.remove();
-}, true);
+}
+document.addEventListener('error', event => dropBrokenImage(event.target), true);
 
 // Copy-link buttons (article pages).
 document.addEventListener('click', e => {
@@ -783,11 +790,21 @@ document.addEventListener('DOMContentLoaded', () => {
   initNav();
   initFooterAccordions();
 
-  if (document.getElementById('hero-left')) {
+  // Server-rendered photos (functions/) may have loaded, or failed, before
+  // the listeners above existed. (Lazy images load after this runs.)
+  document.querySelectorAll('img:not([loading="lazy"])').forEach(image => {
+    if (!image.complete) return;
+    if (!image.naturalWidth) dropBrokenImage(image);
+    else if (image.matches(LEAD_IMAGES)) markPortraitLead(image);
+  });
+
+  // functions/index.js renders the homepage on the server (and sets
+  // data-ssr on #hero); this only runs when that render was unavailable.
+  if (document.querySelector('#hero:not([data-ssr])')) {
     (async () => {
       // "Hidden" (CMS Homepage Priority) keeps a story off the homepage; it
       // still appears on its section page, in search and in Latest.
-      const lists = (await Promise.all(EDITORIAL_SECTIONS.map(fetchArticles)))
+      const lists = (await Promise.all(EDITORIAL_SECTIONS.map(name => fetchArticles(name, { list: true }))))
         .map(list => list.filter(a => a.homepage_priority !== 'Hidden'));
       const sections = new Map(EDITORIAL_SECTIONS.map((name, index) => [name, lists[index]]));
       renderOpinionSidebar(sections.get('opinion'));

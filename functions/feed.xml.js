@@ -1,25 +1,22 @@
 // RSS feed at /feed.xml: the 30 newest stories across every section except
 // the memorial pages (which stay off the homepage too).
-import { SITE_URL, SITE_NAME, API_URL, escapeHtml, articleUrl } from './_lib/site.js';
+import { SITE_URL, SITE_NAME, escapeHtml, articleUrl } from './_lib/site.js';
+import { fetchSectionList } from './_lib/api.js';
 
 const SECTIONS = [
   'news', 'sports', 'opinion', 'features', 'multimedia', 'data',
   'arts-culture', 'off-campus', 'campus-announcements'
 ];
 
-async function fetchSection(section) {
-  try {
-    const res = await fetch(`${API_URL}?section=${section}`);
-    if (!res.ok) return [];
-    const articles = await res.json();
-    return Array.isArray(articles) ? articles.map(a => ({ ...a, section: a.section || section })) : [];
-  } catch {
-    return [];
-  }
-}
-
-export async function onRequest() {
-  const articles = (await Promise.all(SECTIONS.map(fetchSection))).flat()
+// The finished XML is kept in the edge cache for its max-age, so crawlers and
+// feed readers polling it don't each trigger a rebuild. A build with a
+// section missing (API error) is served but not cached.
+export async function onRequest({ request, waitUntil }) {
+  const cache = caches.default;
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const lists = await Promise.all(SECTIONS.map(section => fetchSectionList(section, waitUntil)));
+  const articles = lists.flatMap(list => list || [])
     .map(a => ({ ...a, time: Date.parse(a.date) }))
     .filter(a => !isNaN(a.time))
     .sort((a, b) => b.time - a.time)
@@ -50,10 +47,12 @@ ${items.join('\n')}
   </channel>
 </rss>
 `;
-  return new Response(xml, {
+  const response = new Response(xml, {
     headers: {
       'Content-Type': 'application/rss+xml; charset=utf-8',
       'Cache-Control': 'public, max-age=900'
     }
   });
+  if (request.method === 'GET' && lists.every(Boolean)) waitUntil(cache.put(request, response.clone()));
+  return response;
 }

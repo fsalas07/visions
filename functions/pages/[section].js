@@ -1,0 +1,57 @@
+// Server-renders the section fronts (/pages/news, /pages/sports, ...): the
+// stories are in the HTML itself, so they appear with the first paint.
+// #section-main gets data-ssr, which tells js/main.js to leave the page alone.
+// When the section could not be loaded, the static page goes out unchanged and
+// js/main.js builds it in the browser as before. Every other /pages/ path
+// (about, staff, /pages/news.html redirects, ...) is passed through untouched.
+import { withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
+import { fetchSectionList } from '../_lib/api.js';
+import { EDITORIAL_SECTIONS, renderSectionFront, smartQuotes } from '../_lib/render.js';
+
+const passThrough = res => withSecurityHeaders(new Response(res.body, res));
+
+export async function onRequestGet({ request, next, params, waitUntil }) {
+  const section = params.section;
+  if (!EDITORIAL_SECTIONS.includes(section)) return passThrough(await next());
+
+  const others = EDITORIAL_SECTIONS.filter(name => name !== section);
+  const [page, own, ...otherLists] = await Promise.all([
+    fetchStaticPage(request, next),
+    fetchSectionList(section, waitUntil),
+    ...others.map(name => fetchSectionList(name, waitUntil))
+  ]);
+  if (!page.ok || !own) return passThrough(page);
+
+  const withQuotes = list => list.map(a => ({ ...a, title: smartQuotes(a.title) }));
+  const requestedPage = parseInt(new URL(request.url).searchParams.get('page'), 10) || 1;
+
+  // The layout lives in the page (data-layout), so it is read while the page
+  // streams through: #section-main comes before every container filled here.
+  let front;
+  const render = layout => {
+    front = renderSectionFront({
+      section, layout, requestedPage,
+      articles: withQuotes(own),
+      latest: withQuotes(otherLists.flatMap(list => list || []))
+    });
+  };
+  const toggleHidden = (el, hidden) => hidden ? el.setAttribute('hidden', '') : el.removeAttribute('hidden');
+
+  const out = new HTMLRewriter()
+    .on('#section-main', { element(el) { el.setAttribute('data-ssr', ''); render(el.getAttribute('data-layout')); } })
+    .on('#section-status', { element(el) { toggleHidden(el, front.statusHidden); el.setInnerContent(front.statusText); } })
+    .on('#section-row2', { element(el) {
+      toggleHidden(el, front.rowHidden);
+      if (front.latestOnly) el.setAttribute('class', `${el.getAttribute('class') || ''} latest-only`.trim());
+    } })
+    .on('#section-body', { element(el) { toggleHidden(el, front.bodyHidden); } })
+    .on('#section-top', { element(el) { toggleHidden(el, front.topHidden); } })
+    .on('#section-featured', { element(el) { el.setInnerContent(front.featured, { html: true }); } })
+    .on('#section-list', { element(el) { toggleHidden(el, front.listHidden); el.setInnerContent(front.list, { html: true }); } })
+    .on('#section-right', { element(el) { toggleHidden(el, front.rightHidden); el.setInnerContent(front.right, { html: true }); } })
+    .transform(page);
+
+  const response = new Response(out.body, out);
+  response.headers.delete('ETag');
+  return withSecurityHeaders(response);
+}

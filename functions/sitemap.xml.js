@@ -1,6 +1,7 @@
 // Builds /sitemap.xml on request from the article API, so every article
 // published through the CMS is listed automatically.
-import { SITE_URL, API_URL, escapeHtml, articleUrl } from './_lib/site.js';
+import { SITE_URL, escapeHtml, articleUrl } from './_lib/site.js';
+import { fetchSectionList } from './_lib/api.js';
 
 const STATIC_PAGES = [
   '/',
@@ -28,19 +29,15 @@ const SECTIONS = [
   'arts-culture', 'off-campus', 'campus-announcements', 'memorial'
 ];
 
-async function fetchSection(section) {
-  try {
-    const res = await fetch(`${API_URL}?section=${section}`);
-    if (!res.ok) return [];
-    const articles = await res.json();
-    return Array.isArray(articles) ? articles.map(a => ({ ...a, section: a.section || section })) : [];
-  } catch {
-    return [];
-  }
-}
-
-export async function onRequest() {
-  const articles = (await Promise.all(SECTIONS.map(fetchSection))).flat();
+// The finished XML is kept in the edge cache for its max-age, so crawlers and
+// feed readers polling it don't each trigger a rebuild. A build with a
+// section missing (API error) is served but not cached.
+export async function onRequest({ request, waitUntil }) {
+  const cache = caches.default;
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const lists = await Promise.all(SECTIONS.map(section => fetchSectionList(section, waitUntil)));
+  const articles = lists.flatMap(list => list || []);
 
   const urls = [
     ...STATIC_PAGES.map(path => `  <url><loc>${SITE_URL}${path}</loc></url>`),
@@ -56,10 +53,12 @@ export async function onRequest() {
 ${urls.join('\n')}
 </urlset>
 `;
-  return new Response(xml, {
+  const response = new Response(xml, {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
       'Cache-Control': 'public, max-age=3600'
     }
   });
+  if (request.method === 'GET' && lists.every(Boolean)) waitUntil(cache.put(request, response.clone()));
+  return response;
 }

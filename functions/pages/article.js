@@ -5,31 +5,14 @@
 // fill "More from". js/main.js builds the article itself only when this
 // render was unavailable (API down), so its template must stay in sync.
 import { marked } from '../_lib/marked.esm.js';
-import { SITE_NAME, API_URL, escapeHtml, articleUrl, absoluteUrl, SECURITY_HEADERS } from '../_lib/site.js';
+import { SITE_NAME, API_URL, escapeHtml, articleUrl, absoluteUrl, withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
+import { sectionLabel, smartQuotes } from '../_lib/render.js';
 
 // Keep existing links to articles that moved from Off-Campus to News.
 const MOVED_TO_NEWS = new Set([
   'marcal-job-fair-pccc-2019',
   'marcal-paper-mill-fire-2019'
 ]);
-
-// Mirrors SECTION_LABELS in js/main.js.
-const SECTION_LABELS = {
-  'arts-culture': 'ARTS &amp; CULTURE',
-  'campus-announcements': 'CAMPUS ANNOUNCEMENTS'
-};
-
-function sectionLabel(section) {
-  return SECTION_LABELS[section] || escapeHtml(section.toUpperCase());
-}
-
-// Mirrors smartQuotes in js/main.js: typographic quotes in headlines.
-function smartQuotes(s) {
-  return String(s ?? '')
-    .replace(/'(?=\d\d(s|\b))/g, '\u2019')
-    .replace(/(^|[\s(\[{\u2014\u2013-])"/g, '$1\u201C').replace(/"/g, '\u201D')
-    .replace(/(^|[\s(\[{\u2014\u2013-])'/g, '$1\u2018').replace(/'/g, '\u2019');
-}
 
 // Mirrors readingMinutes in js/main.js.
 function readingMinutes(body) {
@@ -59,11 +42,6 @@ function articleExtras(a, section, slug, canonical) {
     </div>
     <aside id="more-from-section" data-section="${escapeHtml(section)}" data-slug="${escapeHtml(slug)}"></aside>
   `;
-}
-
-function withSecurityHeaders(response) {
-  Object.entries(SECURITY_HEADERS).forEach(([k, v]) => response.headers.set(k, v));
-  return response;
 }
 
 // Mirrors addCaptions in js/main.js: a titled image on its own line becomes
@@ -132,10 +110,7 @@ export async function onRequestGet({ request, next }) {
 
   // Every article shares one static file, so a conditional request could get
   // a 304 and reuse the cached HTML of a different article. Always fetch it fresh.
-  const headers = new Headers(request.headers);
-  headers.delete('If-None-Match');
-  headers.delete('If-Modified-Since');
-  const page = await next(new Request(request.url, { headers }));
+  const page = await fetchStaticPage(request, next);
   if (!section || !slug) return notFound(page);
 
   let a;

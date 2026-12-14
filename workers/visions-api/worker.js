@@ -6,6 +6,9 @@
 // Modes:
 //   ?section=X           every article in one section (full body)
 //   ?section=X&slug=Y    one article
+// Options for the section listing:
+//   &fields=list         leave out each article's body (listings, homepage)
+//   &limit=N             only the N newest articles (1-100)
 
 // -- FRONTMATTER PARSER --
 // Dependency-free parser tailored to Decap CMS's YAML output. Handles:
@@ -161,8 +164,11 @@ function parseFrontmatterBlock(rawBlock) {
   return data;
 }
 
+// Pages serves the article page at /pages/article (the .html form is a 308
+// redirect), so links skip the extra hop. Matches articleUrl in
+// functions/_lib/site.js.
 function articleLink(section, slug) {
-  return `/pages/article.html?section=${encodeURIComponent(section)}&slug=${encodeURIComponent(slug)}`;
+  return `/pages/article?section=${encodeURIComponent(section)}&slug=${encodeURIComponent(slug)}`;
 }
 
 function parseArticleFile(text, section, slug) {
@@ -350,15 +356,34 @@ async function handle(request, env) {
   // -- SECTION LISTING MODE --
   const { articles, status } = await cached(`section:${section}`, () => fetchSectionArticles(section, env));
   if (status) return jsonResponse({ error: 'Upstream GitHub error' }, status);
-  return jsonResponse(articles, 200, 60);
+  const limit = parseInt(url.searchParams.get('limit'), 10);
+  let list = limit > 0 ? articles.slice(0, Math.min(limit, 100)) : articles;
+  // Listings never show the body; leaving it out shrinks News from ~545 KB.
+  if (url.searchParams.get('fields') === 'list') list = list.map(({ body, ...meta }) => meta);
+  return jsonResponse(list, 200, 60);
+}
+
+// -- EDGE CACHE --
+// Successful GETs are also stored in Cloudflare's edge cache for 60 seconds
+// (the Cache-Control above), keyed by the full URL. This only takes effect
+// once the Worker runs on a custom domain or route: on *.workers.dev the
+// Cache API does nothing, and the in-memory cache above is all there is.
+async function handleWithEdgeCache(request, env, ctx) {
+  if (request.method !== 'GET') return handle(request, env);
+  const cache = caches.default;
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const response = await handle(request, env);
+  if (response.status === 200) ctx.waitUntil(cache.put(request, response.clone()));
+  return response;
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     // Any unexpected failure still returns JSON with the CORS header, so the
     // browser sees an error response instead of a blocked request.
     try {
-      return await handle(request, env);
+      return await handleWithEdgeCache(request, env, ctx);
     } catch (err) {
       console.error('visions-api error', err);
       return jsonResponse({ error: 'Worker error' }, 502);

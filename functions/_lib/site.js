@@ -19,6 +19,21 @@ export function absoluteUrl(path) {
   return /^https?:\/\//.test(path) ? path : SITE_URL + path;
 }
 
+export function withSecurityHeaders(response) {
+  Object.entries(SECURITY_HEADERS).forEach(([k, v]) => response.headers.set(k, v));
+  return response;
+}
+
+// The static page a Function rewrites. Conditional headers are dropped so the
+// asset comes back as a full 200, never a 304 whose cached copy would be the
+// browser's old render.
+export function fetchStaticPage(request, next) {
+  const headers = new Headers(request.headers);
+  headers.delete('If-None-Match');
+  headers.delete('If-Modified-Since');
+  return next(new Request(request.url, { headers }));
+}
+
 // Same values as _headers (Pages applies that file only to static files).
 export const SECURITY_HEADERS = {
   'Strict-Transport-Security': 'max-age=2592000',

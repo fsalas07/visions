@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "include": [
+    "/",
+    "/feed.xml",
+    "/sitemap.xml",
+    "/_articles",
+    "/_articles/*",
+    "/workers",
+    "/workers/*",
+    "/pages/article",
+    "/pages/news",
+    "/pages/sports",
+    "/pages/opinion",
+    "/pages/features",
+    "/pages/multimedia",
+    "/pages/data",
+    "/pages/arts-culture",
+    "/pages/off-campus",
+    "/pages/campus-announcements"
+  ],
+  "exclude": []
+}
