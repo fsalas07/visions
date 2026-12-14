@@ -1820,8 +1820,11 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
         display: contents;
     }
 
+    /* Full column width whatever the photo's own size (a srcset copy
+       reports a smaller intrinsic width than the original file). */
     .story-row .story-thumb {
         order: 1;
+        align-self: stretch;
     }
 
     .story-row .story-byline {
