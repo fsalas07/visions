@@ -9,12 +9,14 @@ export function mailEnabled(env){
 async function send(env,to,subject,text,identity){
   if(!mailEnabled(env))throw Error('Mail disabled');
   const response=await fetch('https://api.resend.com/emails',{
-    method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
-    headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json',
+    method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),
+    headers:{'User-Agent':'PantherVisionNewsroom/1.0 (https://thepanthervision.com)',Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json',
       'Idempotency-Key':'pv-'+identity},
     body:JSON.stringify({from:sender,reply_to:reply,to:[to],subject,text})
   });
   if(!response.ok){
+    const code=await response.json().then(x=>x.name).catch(()=>null);
+    console.error('Mail provider status',response.status,/^[a-z_]{1,48}$/.test(code||'')?code:'unknown');
     const error=Error('Resend rejected submission ('+response.status+')');
     error.retry=response.status===429||response.status>=500;
     throw error;

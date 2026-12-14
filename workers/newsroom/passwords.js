@@ -29,8 +29,8 @@ export async function issueLink(env,email,invite=false){
   try{
     await sendPasswordLink(env,email,base+'#password='+token,invite);
     return {accepted:true};
-  }catch{
-    console.error('Password email submission not confirmed');
+  }catch(error){
+    console.error('Password email submission not confirmed',error.name);
     return {accepted:false};
   }
 }

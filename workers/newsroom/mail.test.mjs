@@ -16,6 +16,7 @@ db.exec(readFileSync(new URL('announcements.sql',import.meta.url),'utf8'));
 const fake=async(url,init)=>{
   calls++;
   assert.equal(url,'https://api.resend.com/emails');
+  assert.equal(init.redirect,'manual');
   const message=JSON.parse(init.body);
   assert.equal(message.reply_to,'visions@pccc.edu');
   assert.equal(message.from,'The Panther Vision <newsroom@thepanthervision.com>');
