@@ -12,8 +12,11 @@
 import { API_URL } from './site.js';
 
 const LIST_TTL_SECONDS = 60;
+// A cold listing takes up to ~1.5 s (GitHub). Past this, give up: the page
+// goes out unrendered and the browser loads the stories itself.
+const FETCH_TIMEOUT_MS = 3000;
 
-// Resolves to the section's articles, or null if the API failed.
+// Resolves to the section's articles, or null if the API failed or timed out.
 export async function fetchSectionList(section, waitUntil) {
   const url = `${API_URL}?section=${encodeURIComponent(section)}&fields=list`;
   const key = new Request(url);
@@ -21,7 +24,7 @@ export async function fetchSectionList(section, waitUntil) {
   try {
     let res = await cache.match(key);
     if (!res) {
-      const fresh = await fetch(url);
+      const fresh = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (!fresh.ok) return null;
       res = new Response(fresh.body, fresh);
       res.headers.set('Cache-Control', `public, max-age=${LIST_TTL_SECONDS}`);
