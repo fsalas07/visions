@@ -23,7 +23,7 @@ collections:
       - { label: "Featured Image", name: "image", widget: "image", required: false, hint: "Photos only. Put flyers, graphics and illustrations in the body instead. A story without a photo shows as a text-led card." }
       - { label: "Featured Image Caption", name: "image_caption", widget: "string", required: false }
       - { label: "Homepage Priority", name: "homepage_priority", widget: "select", options: ["Lead", "Secondary", "Normal", "Hidden"], default: "Normal", required: false, hint: "Lead = homepage's top featured slot, regardless of date. Secondary = homepage's river/list area. Normal = no manual override, placement is based on recency only. Hidden = never shown on the homepage (still on its section page and in search)." }
-      - { label: "Tags", name: "tags", widget: "string", required: false, hint: "Optional. Topics separated by commas, for example: campus life, budget. Each tag gets its own page." }
+      - { label: "Tags", name: "tags", widget: "string", required: false, hint: "Optional. Topics separated by commas, for example: campus life, budget. Each tag gets its own page. For urgent stories, add the tag 'breaking'. The Breaking News strip runs for 24 hours from the publication date above. Hidden stories are excluded." }
       - { label: "Correction", name: "correction", widget: "text", required: false, hint: "Optional. If the story was corrected, write the correction here. It is shown at the bottom of the story." }
       - { label: "Body", name: "body", widget: "markdown", hint: "Photo captions: when you insert an image, whatever you type in its Title box shows as the caption under the photo. Do not type the caption as a separate line of text." }
 

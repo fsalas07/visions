@@ -5,7 +5,7 @@
 // builds it in the browser as before.
 import { withSecurityHeaders, fetchStaticPage } from './_lib/site.js';
 import { fetchSectionList } from './_lib/api.js';
-import { EDITORIAL_SECTIONS, renderHome, smartQuotes, setImageHost } from './_lib/render.js';
+import { EDITORIAL_SECTIONS, renderHome, tickerData, smartQuotes, setImageHost } from './_lib/render.js';
 
 const SMALL_STRIPS = ['sports-strip', 'features-strip', 'arts-strip', 'off-campus-strip'];
 
@@ -25,6 +25,7 @@ export async function onRequestGet({ request, next, waitUntil }) {
 
   const fill = html => ({ element(el) { el.setInnerContent(html, { html: true }); } });
   let rewriter = new HTMLRewriter()
+    .on('#news-ticker', tickerData(lists[EDITORIAL_SECTIONS.indexOf('news')]))
     .on('#hero', { element(el) { el.setAttribute('data-ssr', ''); } })
     .on('#hero-left', fill(home.heroLeft))
     .on('#hero-right', fill(home.heroRight));

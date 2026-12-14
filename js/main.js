@@ -161,6 +161,143 @@ function searchArticles(articles, query) {
     .map(r => r.article);
 }
 
+// ── NEWS TICKER ──
+// Only explicitly tagged News reports can trigger an alert. During an alert,
+// keep unrelated headlines out of the loop. The API lists newest first.
+function tickerStories(articles, now) {
+  const day = 24 * 60 * 60 * 1000;
+  const recent = articles.filter(a => {
+    const date = Date.parse(a?.date);
+    return typeof a?.title === 'string' && a.title.trim() && a.slug && a.homepage_priority !== 'Hidden'
+      && date <= now && date > now - 90 * day;
+  });
+  const alerts = recent.filter(a => Array.isArray(a.tags) && a.tags.some(tag => /^breaking$/i.test(tag))
+    && Date.parse(a.date) > now - day);
+  return {
+    stories: alerts.length ? alerts : recent.slice(0, 3),
+    expires: alerts.length ? Math.min(...alerts.map(a => Date.parse(a.date) + day)) : null
+  };
+}
+
+async function initTicker() {
+  const bar = document.getElementById('news-ticker');
+  if (!bar) return;
+  if (document.getElementById('article-container') &&
+      new URLSearchParams(location.search).get('section') === 'memorial') {
+    bar.remove();
+    return;
+  }
+
+  let articles;
+  try {
+    const embedded = bar.querySelector('script');
+    if (embedded) {
+      articles = JSON.parse(embedded.textContent);
+    } else {
+      const res = await fetch(`${WORKER_URL}?section=news&fields=list&limit=10`, { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw new Error();
+      articles = await res.json();
+    }
+  } catch {
+    bar.remove();
+    return;
+  }
+  if (!Array.isArray(articles)) { bar.remove(); return; }
+
+  bar.innerHTML = `
+    <nav class="ticker-inner" aria-labelledby="ticker-label">
+      <span id="ticker-label"></span>
+      <div class="ticker-window">
+        <div class="ticker-track"><div class="ticker-stories"></div></div>
+      </div>
+      <button class="ticker-toggle" type="button" hidden></button>
+    </nav>`;
+  const label = bar.querySelector('#ticker-label');
+  const viewport = bar.querySelector('.ticker-window');
+  const track = bar.querySelector('.ticker-track');
+  const group = bar.querySelector('.ticker-stories');
+  const toggle = bar.querySelector('button');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let paused = reduced.matches;
+  let motion;
+  let hovering = false;
+  const updatePlayback = () => {
+    if (hovering || viewport.contains(document.activeElement)) motion?.pause();
+    else motion?.play();
+  };
+
+  // One accessible set of stories. Repeat it visually just far enough to
+  // cover the viewport while the first set travels off the left edge.
+  const pixelsPerSecond = 42;
+  function layout() {
+    // Switch between animated translation and native scrolling at the
+    // same position, even if the next copy is already partly in view.
+    const offset = viewport.getBoundingClientRect().left - group.getBoundingClientRect().left;
+    motion?.cancel();
+    motion = null;
+    while (track.lastChild !== group) track.lastChild.remove();
+    const width = group.getBoundingClientRect().width;
+    if (!width || !track.animate) return;
+    toggle.hidden = false;
+    toggle.setAttribute('aria-label', paused ? 'Play headlines' : 'Pause headlines');
+    toggle.classList.toggle('is-paused', paused);
+    viewport.classList.toggle('is-moving', !paused);
+    const position = Math.max(0, offset) % width;
+    const end = viewport.clientWidth + (paused ? position : width);
+    for (let x = width; x < end && (!paused || position > 0); x += width) {
+      const copy = group.cloneNode(true);
+      copy.setAttribute('aria-hidden', 'true');
+      copy.querySelectorAll('a').forEach(link => link.tabIndex = -1);
+      track.append(copy);
+    }
+    viewport.scrollLeft = paused ? position : 0;
+    if (paused) return;
+    motion = track.animate([{ transform: 'translateX(0)' }, { transform: `translateX(-${width}px)` }],
+      { duration: width / pixelsPerSecond * 1000, iterations: Infinity });
+    motion.currentTime = position / pixelsPerSecond * 1000;
+    updatePlayback();
+  }
+
+  function display() {
+    const { stories, expires } = tickerStories(articles, Date.now());
+    if (!stories.length) { bar.remove(); return; }
+    label.textContent = expires ? 'Breaking News' : 'Latest News';
+    bar.classList.toggle('is-breaking', Boolean(expires));
+    motion?.cancel();
+    viewport.scrollLeft = 0;
+    group.innerHTML = stories.map(a =>
+      `<a href="/pages/article?section=news&amp;slug=${encodeURIComponent(a.slug)}">${escapeHtml(smartQuotes(a.title))}</a>`
+    ).join('');
+    layout();
+    // Also retire the alert on a tab left open overnight.
+    if (expires) setTimeout(display, Math.max(0, expires - Date.now()));
+  }
+
+  toggle.addEventListener('click', () => {
+    paused = !paused;
+    layout();
+  });
+  viewport.addEventListener('pointerenter', e => {
+    hovering = e.pointerType === 'mouse';
+    updatePlayback();
+  });
+  viewport.addEventListener('pointerleave', () => { hovering = false; updatePlayback(); });
+  // Show the original, scrollable links during keyboard navigation.
+  group.addEventListener('focusin', e => {
+    if (!e.target.matches(':focus-visible')) return;
+    paused = true;
+    layout();
+    e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  reduced.addEventListener('change', () => { paused = reduced.matches; layout(); });
+  display();
+  if (bar.isConnected && typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(layout);
+    observer.observe(viewport);
+    observer.observe(group);
+  }
+}
+
 // ── NAV: MOBILE MENU TOGGLE + CURRENT-PAGE HIGHLIGHT (every page) ──
 // The header markup is identical on every page, so the active link is set
 // here instead of in the HTML. Below 992px the CSS collapses the links behind
@@ -845,6 +982,7 @@ async function renderObituaryPage() {
 document.addEventListener('DOMContentLoaded', () => {
   setDate();
   initNav();
+  initTicker();
   initFooterAccordions();
 
   // Server-rendered photos (functions/) may have loaded, or failed, before

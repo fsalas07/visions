@@ -11,6 +11,18 @@ import { escapeHtml } from './site.js';
 export const EDITORIAL_SECTIONS = ['news', 'sports', 'opinion', 'features', 'multimedia', 'data',
   'arts-culture', 'off-campus', 'campus-announcements'];
 
+// Reuse the existing News listing on the front page and section fronts.
+// A JSON data block keeps CMS text out of markup, including </script> in a title.
+export function tickerData(news) {
+  const items = news?.slice(0, 10).map(({ title, date, slug, tags, homepage_priority }) =>
+    ({ title, date, slug, tags, homepage_priority }));
+  return { element(el) {
+    if (!items) return;
+    const json = JSON.stringify(items).replace(/</g, '\\u003c');
+    el.setInnerContent(`<script type="application/json">${json}</script>`, { html: true });
+  } };
+}
+
 const SECTION_LABELS = {
   'arts-culture': 'ARTS &amp; CULTURE',
   'campus-announcements': 'CAMPUS ANNOUNCEMENTS'

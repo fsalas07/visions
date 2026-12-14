@@ -6,7 +6,7 @@
 // (about, staff, /pages/news.html redirects, ...) is passed through untouched.
 import { withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
 import { fetchSectionList } from '../_lib/api.js';
-import { EDITORIAL_SECTIONS, renderSectionFront, smartQuotes, setImageHost } from '../_lib/render.js';
+import { EDITORIAL_SECTIONS, renderSectionFront, tickerData, smartQuotes, setImageHost } from '../_lib/render.js';
 
 const passThrough = res => withSecurityHeaders(new Response(res.body, res));
 
@@ -39,6 +39,7 @@ export async function onRequestGet({ request, next, params, waitUntil }) {
   const toggleHidden = (el, hidden) => hidden ? el.setAttribute('hidden', '') : el.removeAttribute('hidden');
 
   const out = new HTMLRewriter()
+    .on('#news-ticker', tickerData(section === 'news' ? own : otherLists[others.indexOf('news')]))
     .on('#section-main', { element(el) { el.setAttribute('data-ssr', ''); render(el.getAttribute('data-layout')); } })
     .on('#section-status', { element(el) { toggleHidden(el, front.statusHidden); el.setInnerContent(front.statusText); } })
     .on('#section-row2', { element(el) {
