@@ -13,4 +13,4 @@ binding = "DB"
 database_name = "panther-newsroom"
 database_id = "8f69fde4-b12f-4fde-8cc8-5b29d35943c7"
 [triggers]
-crons = ["15 14 * * *"]
+crons = ["15 14 * * *","5,20,35,50 * * * *"]

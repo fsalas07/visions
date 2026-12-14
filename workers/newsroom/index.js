@@ -1,4 +1,4 @@
-import { notify, reminders } from './mail.js';
+import { notify, reminders, deliver, invitation, mailEnabled } from './mail.js';
 const roles = ['Administrator','Advisor','Editor-in-Chief','Managing Editor','Section Editor','Writer','Photographer','Contributor'];
 const desks = ['news','sports','features','opinion','arts-culture','off-campus','multimedia','data','campus-announcements'];
 const senior = u => roles.slice(0,4).includes(u.role);
@@ -62,7 +62,7 @@ async function api(req,env){
   if(action==='dashboard'){
     const stories=await rows('SELECT id,title,desk,writer,editor,stage,due,term,version,modified,link FROM stories WHERE ? OR writer=? OR (? AND desk=?) ORDER BY modified DESC,id DESC',+senior(me),me.id,+editor(me),me.desk);
     const notices=await rows('SELECT * FROM notices ORDER BY id DESC LIMIT 12');
-    return {me,team,stories,notices,roles,desks,mail:!!(env.RESEND_API_KEY && env.MAIL_FROM)};
+    return {me,team,stories,notices,roles,desks,mail:mailEnabled(env)};
   }
   if(['staff','reset'].includes(action)){
     check(admin(me) && id!==me.id);
@@ -72,7 +72,7 @@ async function api(req,env){
     if(action==='reset'){
       check(target?.active);
       await q('UPDATE staff SET credential=?,expires=?,epoch=epoch+1 WHERE id=?',await hash(code),now()+172800,id).run();
-      return {code};
+      return invitation(env,target.email,code,b.sendEmail===true);
     }
     const role=field(b.role),desk=field(b.desk),name=field(b.name,90),manager=Number(b.manager)||null;
     check(roles.includes(role) && canManage(me,{role}) && desks.includes(desk));
@@ -92,7 +92,7 @@ async function api(req,env){
     const email=emailOf(b.email);
     const result=await q('INSERT OR IGNORE INTO staff(name,email,role,desk,manager,credential,expires) VALUES(?,?,?,?,?,?,?)',name,email,role,desk,manager,await hash(code),now()+172800).run();
     check(result.meta.changes,'This email is already registered.',409);
-    return {code};
+    return invitation(env,email,code,b.sendEmail===true);
   }
   if(action==='notice'){
     check(editor(me));
@@ -206,5 +206,8 @@ export default {
     out.headers.set('X-Robots-Tag','noindex, nofollow');
     return out;
   },
-  async scheduled(event,env){await reminders(env)}
+  async scheduled(event,env){
+    if(event.cron==='15 14 * * *')await reminders(env);
+    else await deliver(env);
+  }
 };

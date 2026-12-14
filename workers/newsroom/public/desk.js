@@ -50,8 +50,8 @@ function login(){
   ${form('login',input('Email address','email','','email',254)+input('Access key','code','','password',128)+submit('Sign in →'))}
   <hr><p class="muted">Need an invitation or a replacement key? Ask your advisor or editor-in-chief.</p>${link('Read The Panther Vision','/')}</section>`;
 }
-function showCode(code,first=false){
-  popup(first?'Save your personal access key':'Invitation key',`<p>${first?'Your invitation has been used. Save this key in your password manager to sign in again.':'Share this one-time key privately with the staff member, along with their email and this site address. It expires in 48 hours. No email was sent.'}</p><label>${esc(location.origin)}<input id="key" readonly value="${esc(code)}"></label>${btn('Copy key','copyKey','','')}`);
+function showCode(code,first=false,uncertain=false){
+  popup(first?'Save your personal access key':'Invitation key',`<p>${first?'Your invitation has been used. Save this key in your password manager to sign in again.':uncertain?'Microsoft did not confirm acceptance. Check with the recipient before privately sharing this same key. It expires in 48 hours.':'Share this one-time key privately with the staff member, along with their email and this site address. It expires in 48 hours. No email was sent.'}</p><label>${esc(location.origin)}<input id="key" readonly value="${esc(code)}"></label>${btn('Copy key','copyKey','','')}`);
 }
 function card(s){
   return `<div class="item"><div class="row">${tag(s)}<small>${esc(s.desk)}</small></div>
@@ -89,7 +89,7 @@ async function dashboard(){
         <section><h2>My assignments</h2>${list(mine.filter(s=>!['Published','Declined'].includes(s.stage)).sort((a,b)=>a.due.localeCompare(b.due)))}</section></div>
         <aside><section><h2>Announcements</h2>${edit?form('notice',area('Message to all staff','message','',2,600)+submit('Post announcement')):''}
         ${data.notices.map(n=>`<div class="item note">${esc(n.message)}<br><time>${name(n.author)} · ${time(n.created)}</time></div>`).join('')||'<p>No announcements yet.</p>'}</section>
-        <section><h3>Reminders</h3>${data.mail?'Daily email delivery is enabled.':'Email delivery is off. Check your desk for deadlines and review requests.'}</section></aside></div>`;
+        <section><h3>Reminders</h3>${data.mail?'Email notifications are enabled. Deadline reminders run daily.':'Email delivery is off. Check your desk for deadlines and review requests.'}</section></aside></div>`;
     }else if(view==='Calendar'){
       html+='<section><div class="tools"><h2>Coverage deadlines</h2>'+link('Campus events','/pages/events')+'</div>'+list(stories.filter(s=>s.due&&!['Published','Declined'].includes(s.stage)).sort((a,b)=>a.due.localeCompare(b.due)))+'</section>';
     }else if(view==='Portfolio'){
@@ -108,7 +108,7 @@ function staff(id){
     '<div class="grid">'+select('Position','role',data.roles.slice(level(me)<0?0:level(me)+2),u.role||'Writer')+select('Section','desk',data.desks,u.desk||me.desk)+'</div>'+
     select('Reports to','manager',[['','No supervisor'],...people(active().filter(p=>p.id!==id && level(p)<4))],u.manager)+
     (id?select('Account','active',[[1,'Active'],[0,'Deactivate']],u.active):'')+
-    '<div class="row">'+submit(id?'Save changes':'Generate invitation')+(id&&u.active?btn('Replace access key','reset',id):'')+'</div>'));
+    '<div class="row">'+submit(id?'Save changes':data.mail?'Email invitation':'Generate invitation')+(!id&&data.mail?submit('Generate key only','manual','alt'):'')+(id&&u.active?btn('Replace access key','reset',id):'')+'</div>'));
   modal.querySelector('form').dataset.id=id;
 }
 function assignment(assign,id){
@@ -179,7 +179,10 @@ document.onclick=async e=>{
     if(cmd==='staff')return staff(+id);
     if(cmd==='reset'){
       if(!confirm('Invalidate the current key and all signed-in sessions?'))return;
-      return showCode((await api('reset',{id})).code);
+      const sendEmail=data.mail && confirm('Send the replacement key to '+person(+id).email+'? Cancel to generate a private key only.');
+      const result=await api('reset',{id,sendEmail});
+      if(result.accepted){close();feedback('Microsoft accepted the invitation for delivery.');return}
+      return showCode(result.code,false,result.unconfirmed);
     }
     if(cmd==='pitch'||cmd==='assign')return assignment(cmd==='assign',+id);
     if(!leave())return;
@@ -194,12 +197,17 @@ document.onclick=async e=>{
 document.onsubmit=async e=>{
   e.preventDefault();
   const f=e.target;
-  const action=e.submitter?.value||f.dataset.action;
+  const manual=e.submitter?.value==='manual';
+  const action=manual?'staff':e.submitter?.value||f.dataset.action;
   if((action==='comment'||action==='photo') && dirty){feedback('Save your draft first.');return}
   const body=Object.fromEntries(new FormData(f));
   if(f.dataset.id!==undefined)body.id=+f.dataset.id;
   else if(current)body.id=current.story.id;
   if(current)body.version=current.story.version;
+  if(action==='staff'&&!body.id&&!manual&&data.mail){
+    if(!confirm('Create this account and email the invitation to '+body.email+'?'))return;
+    body.sendEmail=true;
+  }
   if(action==='staff')body.active=body.active!=='0';
   if(action==='staff' && body.role==='Administrator'&&!confirm('Give this account full administrator access?'))return;
   if(action==='approve'&&!confirm('Approve this exact version for publication?'))return;
@@ -210,7 +218,8 @@ document.onsubmit=async e=>{
     dirty=false;close();
     if(result.id)await openStory(result.id);
     else await dashboard();
-    if(result.code||result.personal)showCode(result.code||result.personal,!!result.personal);
+    if(result.accepted)feedback('Microsoft accepted the invitation for delivery.');
+    else if(result.code||result.personal)showCode(result.code||result.personal,!!result.personal,result.unconfirmed);
     else if(action!=='login')feedback('Saved');
   }catch(err){feedback(err.message)}
   finally{buttons.forEach(b=>b.disabled=false)}
