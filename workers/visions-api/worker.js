@@ -164,11 +164,9 @@ function parseFrontmatterBlock(rawBlock) {
   return data;
 }
 
-// Pages serves the article page at /pages/article (the .html form is a 308
-// redirect), so links skip the extra hop. Matches articleUrl in
-// functions/_lib/site.js.
+// Public story permalinks use the section and the original file slug.
 function articleLink(section, slug) {
-  return `/pages/article?section=${encodeURIComponent(section)}&slug=${encodeURIComponent(slug)}`;
+  return `/${encodeURIComponent(section)}/${encodeURIComponent(slug)}`;
 }
 
 function parseArticleFile(text, section, slug) {
@@ -185,6 +183,9 @@ function parseArticleFile(text, section, slug) {
     date: data.date || '',
     summary: data.summary || '',
     image: data.image || '',
+    homepage_title: data.homepage_title || '',
+    ticker_title: data.ticker_title || '',
+    image_credit: data.image_credit || '',
     image_caption: data.image_caption || '',
     homepage_priority: data.homepage_priority || 'Normal',
     correction: data.correction || '',

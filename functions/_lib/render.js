@@ -14,8 +14,8 @@ export const EDITORIAL_SECTIONS = ['news', 'sports', 'opinion', 'features', 'mul
 // Reuse the existing News listing on the front page and section fronts.
 // A JSON data block keeps CMS text out of markup, including </script> in a title.
 export function tickerData(news) {
-  const items = news?.slice(0, 10).map(({ title, date, slug, tags, homepage_priority }) =>
-    ({ title, date, slug, tags, homepage_priority }));
+  const items = news?.slice(0, 10).map(({ title, ticker_title, date, slug, tags, homepage_priority }) =>
+    ({ title, ticker_title, date, slug, tags, homepage_priority }));
   return { element(el) {
     if (!items) return;
     const json = JSON.stringify(items).replace(/</g, '\\u003c');
@@ -135,9 +135,11 @@ export function aboveStory(a, { size, image, imageFirst = false, abstract, kicke
   const dek = a.summary && (abstract || image)
     ? `<p class="story-abstract${abstract ? '' : ' story-abstract-without-photo'}">${escapeHtml(a.summary)}</p>`
     : '';
+  const archive = Date.now() - Date.parse(a.date) > 180 * 86400000;
+  const note = archive && size === 'sm' ? '<span class="archive-note">From the archive</span>' : '';
   return `
     <article class="story story-above story-${size}${imageFirst ? ' image-first' : ''}">
-      <${heading} class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></${heading}>
+      ${note}<${heading} class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></${heading}>
       <div class="story-byline">${escapeHtml(a.author)}${kick} <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>
       ${img}
       ${dek}

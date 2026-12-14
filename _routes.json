@@ -19,7 +19,17 @@
     "/pages/data",
     "/pages/arts-culture",
     "/pages/off-campus",
-    "/pages/campus-announcements"
+    "/pages/campus-announcements",
+    "/arts-culture/*",
+    "/campus-announcements/*",
+    "/data/*",
+    "/features/*",
+    "/memorial/*",
+    "/multimedia/*",
+    "/news/*",
+    "/off-campus/*",
+    "/opinion/*",
+    "/sports/*"
   ],
   "exclude": []
 }

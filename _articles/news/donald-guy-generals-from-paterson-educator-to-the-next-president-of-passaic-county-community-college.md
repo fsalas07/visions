@@ -1,5 +1,7 @@
 ---
 title: "Donald Guy Generals: From Paterson Educator to the Next President of Passaic County Community College"
+ticker_title: "Donald Guy Generals named next PCCC president"
+homepage_title: "Donald Guy Generals returns to PCCC as its next president"
 author: "Laura Rosa-Urtarte"
 author_role: "News Editor"
 date: 2026-11-22T12:00:00.000-05:00

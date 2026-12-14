@@ -9,10 +9,9 @@ export function escapeHtml(s) {
   }[c]));
 }
 
-// Pages serves /pages/article.html at /pages/article (it 308-redirects the
-// .html form), so this is the URL search engines should index.
+// Public story permalinks use the section and the original file slug.
 export function articleUrl(section, slug) {
-  return `${SITE_URL}/pages/article?section=${encodeURIComponent(section)}&slug=${encodeURIComponent(slug)}`;
+  return `${SITE_URL}/${encodeURIComponent(section)}/${encodeURIComponent(slug)}`;
 }
 
 export function absoluteUrl(path) {

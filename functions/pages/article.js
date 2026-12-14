@@ -1,4 +1,4 @@
-// Server-renders /pages/article so readers, search engines and link previews
+// Server-renders section/slug permalinks so readers, search engines and link previews
 // (iMessage, LinkedIn, Instagram, etc.) get the real headline, summary, image,
 // and text in the HTML itself. #article-container gets data-ssr, which tells
 // js/main.js to leave the story alone (no second fetch, no re-render) and only
@@ -7,7 +7,7 @@
 import { publishedSection } from '../_lib/api.js';
 import { marked } from '../_lib/marked.esm.js';
 import { SITE_NAME, API_URL, escapeHtml, articleUrl, absoluteUrl, withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
-import { sectionLabel, smartQuotes, setImageHost, cappedSrc, resizeBodyImages } from '../_lib/render.js';
+import { EDITORIAL_SECTIONS, sectionLabel, smartQuotes, setImageHost, cappedSrc, resizeBodyImages } from '../_lib/render.js';
 
 // Keep existing links to articles that moved from Off-Campus to News.
 const MOVED_TO_NEWS = new Set([
@@ -97,10 +97,20 @@ function notFound(page) {
   return withSecurityHeaders(response);
 }
 
-export async function onRequestGet({ request, next, env }) {
+export async function onRequestGet({ request, next, env, params = {} }) {
   const url = new URL(request.url);
-  const section = url.searchParams.get('section');
-  const slug = url.searchParams.get('slug');
+  const clean = Boolean(params.slug);
+  const section = clean ? params.section : url.searchParams.get('section');
+  let slug = url.searchParams.get('slug');
+  if (clean) {
+    try { slug = decodeURIComponent(url.pathname.split('/')[2]); }
+    catch { slug = ''; }
+  }
+  const pageForStory = () => clean
+    ? env.ASSETS.fetch(new URL('/pages/article', request.url).href)
+    : fetchStaticPage(request, next);
+  if (![...EDITORIAL_SECTIONS, 'memorial'].includes(section) || !slug || slug.length > 200 ||
+      /[\\/]|^\.+$/.test(slug)) return notFound(await pageForStory());
 
   if (section === 'off-campus' && MOVED_TO_NEWS.has(slug)) {
     return withSecurityHeaders(new Response(null, {
@@ -111,8 +121,13 @@ export async function onRequestGet({ request, next, env }) {
 
   // Every article shares one static file, so a conditional request could get
   // a 304 and reuse the cached HTML of a different article. Always fetch it fresh.
-  const page = await fetchStaticPage(request, next);
-  if (!section || !slug) return notFound(page);
+  if (!clean || url.pathname.endsWith('/')) {
+    url.pathname = new URL(articleUrl(section, slug)).pathname;
+    url.searchParams.delete('section');
+    url.searchParams.delete('slug');
+    return withSecurityHeaders(new Response(null, { status: 301, headers: { Location: url.href } }));
+  }
+  const page = await pageForStory();
 
   let a;
   try {
@@ -127,6 +142,12 @@ export async function onRequestGet({ request, next, env }) {
     if (!stories) return page;
     a = stories.find(story => story.slug === slug);
     if (!a) return notFound(page);
+  }
+  // The live API can predate new CMS fields. Only merge matching deployment metadata.
+  if (a.image_credit === undefined) {
+    const list = await publishedSection(env, section, true);
+    const entry = list?.find(item => item.slug === slug && item.image === a.image);
+    if (entry) a.image_credit = entry.image_credit;
   }
   a.title = smartQuotes(a.title);
 
@@ -173,7 +194,7 @@ export async function onRequestGet({ request, next, env }) {
     ${a.image?.trim() ? `<div id="article-hero-img">
       <figure>
         <img src="${escapeHtml(cappedSrc(a.image))}" alt="${escapeHtml(a.title)}" fetchpriority="high" />
-        ${a.image_caption ? `<figcaption>${escapeHtml(a.image_caption)}</figcaption>` : ''}
+        ${a.image_caption || a.image_credit ? `<figcaption>${escapeHtml(a.image_caption)}${a.image_credit ? `<span class="photo-credit">${escapeHtml(a.image_credit)}</span>` : ''}</figcaption>` : ''}
       </figure>
     </div>` : ''}
     <div id="article-body"${hasDropCap(bodyHtml) ? ' class="has-dropcap"' : ''} data-section="${escapeHtml(section)}">
@@ -192,3 +213,5 @@ export async function onRequestGet({ request, next, env }) {
   response.headers.delete('ETag');
   return withSecurityHeaders(response);
 }
+
+export const onRequestHead = onRequestGet;

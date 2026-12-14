@@ -6,7 +6,7 @@ date: 2026-12-05T10:00:00.000-05:00
 summary: "From White Peach Red Bull to K-drama daydreams, students share the routines and rituals that carry them through finals week."
 tags: "student life"
 ---
-# PCCC Finals Week
+## PCCC Finals Week
 
 ## Time to Lock-in
 

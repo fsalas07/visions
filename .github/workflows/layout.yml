@@ -1,0 +1,19 @@
+name: Check live layouts
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '12 13 * * *'
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node .github/scripts/layout.cjs

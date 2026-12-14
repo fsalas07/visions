@@ -1,5 +1,6 @@
 ---
 title: 'SGA Hosts "Ramen Fuel Up Grab and Go" for Evening Students'
+ticker_title: "SGA hosts ramen giveaway for evening students"
 author: "Karla Lux"
 author_role: "Member of the PCCC Student Government Association."
 date: 2026-12-07T12:30:00.000-05:00

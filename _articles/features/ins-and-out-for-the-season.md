@@ -5,11 +5,10 @@ author_role: "Features Editor"
 date: 2026-11-08T10:00:00.000-05:00
 summary: "The Features section's cultural vibe check: what's in and what's fading out in music, fashion and ritual this November."
 image: /assets/images/ins-and-out-sunset.jpg
+image_caption: "The crisp air of the fall weather as the sun begins to set."
 tags: "culture & trends"
 ---
-(The crisp air of the fall weather as the sun begins to set.)
-
-# Seasons Change
+## Seasons Change
 
 ## The November Air
 
@@ -47,5 +46,7 @@ tags: "culture & trends"
 Did we get it right, or where would you agree and disagree? We want to know what your personal list looks like.
 
 Name the ONE thing for each section on your Ins and Out list:
+
+<a class="web-action" href="https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=hI012yIirk28s_h2l-_STx4dbpCz1KdBpQU4cSajwkFURFg0UjFZUkJaVVpSQ0tSQ0xXMjgxODJBNC4u">Share your Ins and Out list</a>
 
 ![QR code to share your Ins and Out list](/assets/images/ins-and-out-qr-code.jpg "Scan the QR code to share your list.")

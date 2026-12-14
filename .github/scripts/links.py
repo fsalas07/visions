@@ -19,6 +19,8 @@ def check(raw):
     if path in ('pages/article', 'pages/article.html'):
         args = parse_qs(url.query)
         path = "_articles/{}/{}.md".format(args.get('section', [''])[0], args.get('slug', [''])[0])
+    if path.count('/') == 1 and (Path('_articles') / path.split('/')[0]).is_dir():
+        path = '_articles/' + path + '.md'
     checked.add(path)
     if not any(Path(file).is_file() for file in (path, path + '.html', path + '/index.html')):
         missing.add((str(source), path))

@@ -14,12 +14,12 @@ async function check(path, pattern) {
   throw Error(problem);
 }
 const home = await check('/', /id="hero"[^>]*data-ssr/);
-const slug = home.match(/href="(\/pages\/article\?section=[^"]+)"/)?.[1];
+const slug = home.match(/href="(\/(?:news|features|opinion|arts-culture|sports|off-campus|data|multimedia|campus-announcements)\/[^"]+)"/)?.[1];
 if (!slug) throw Error('Missing front-page story');
 await Promise.all([
   check(slug.replaceAll('&amp;', '&'), /id="article-body"/),
   check('/pages/news', /id="section-main"[^>]*data-ssr/),
-  check('/feed.xml', /<item>/), check('/sitemap.xml', /<loc>[^<]+article\?/),
+  check('/feed.xml', /<item>/), check('/sitemap.xml', /<loc>[^<]+\/news\/[^<]+/),
   check('/published/news-list.json', /^\[\{"title":/),
   check('/admin/', /decap-cms/),
 ]);

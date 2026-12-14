@@ -8,7 +8,7 @@ image: /assets/images/screenshot-2026-10-06-at-4.43.57 pm.png
 homepage_priority: Normal
 tags: "mental health, student life"
 ---
-# ​​The Unpaid Therapists​  
+## ​​The Unpaid Therapists​  
 
 ## The Lived Reality  
 
@@ -20,7 +20,7 @@ You are conflicted, as you really need to study, but your best friend is in desp
 
 Before you know it, it is 4:00 AM, and you missed your chance to study, and your alarm will be going off in two hours. 
 
-# ​​Increased Venting, Caretaker Guilt, and Where to Draw the Crisis Line  
+## ​​Increased Venting, Caretaker Guilt, and Where to Draw the Crisis Line  
 
 ## ​Separating Academic from Friendship​ 
 
@@ -42,13 +42,13 @@ Based on the National Association of Social Workers (NASW) core values, Professo
 
 He advises students to clarify that their role is to offer friendship, not to serve as mental health professionals. While students may worry that having such a conversation could make their friend feel unsupported, or even abandoned, it can strengthen the bond. By expressing continued personal availability for emotional support while encouraging their friend to access professional services, students reinforce their true commitment to their friend’s long-term safety. 
 
-# ​​I love you, but I am not equipped to handle this  
+## ​​I love you, but I am not equipped to handle this  
 
 > ​​“Some individuals may hold the misconception that caring for someone or being a good friend requires unlimited and unrestricted access to their friend’s time, energy, and guidance. However, one of the healthiest ways to express care and concern for another person is by establishing clear boundaries and defining appropriate roles within the relationship.”
 >
 > Professor Gonzalez
 
-# PCCC Offers Services​ (Wellness Center) 
+## PCCC Offers Services​ (Wellness Center) 
 
 Facing a crisis or asking for help can be intimidating, but PCCC has been able to provide a safe and welcoming environment in the Wellness Center. The center provides free resources, including short-term counseling and free teletherapy sessions. Recognizing that students’ wellness goes beyond mental health, the center also houses a food pantry and partners with Single Stop. It is a non-profit that connects low-income individuals to government benefits. For those requiring long-term or specialized care, the center functions as a direct pipeline to external mental health agencies. 
 

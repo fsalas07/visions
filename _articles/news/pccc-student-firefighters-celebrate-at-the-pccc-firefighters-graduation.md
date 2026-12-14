@@ -1,5 +1,7 @@
 ---
 title: "PCCC Student Firefighters Celebrating at the PCCC Firefighters Graduation on Friday, December 4, 2026"
+homepage_title: "PCCC student firefighters celebrate graduation"
+ticker_title: "PCCC student firefighters celebrate graduation"
 author: "Ahmad Bryant"
 author_role: "Photographer for Visions."
 date: 2026-12-07T11:00:00.000-05:00

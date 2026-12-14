@@ -119,7 +119,8 @@ async function prepare(a) {
   const template = document.createElement('template');
   template.innerHTML = marked.parse(a.body);
   const body = [];
-  const cover = await photo(a.image,a.image_caption);
+  const cover = await photo(a.image,[a.image_caption,a.image_credit].filter(Boolean).join(' · '));
+  template.content.querySelectorAll('.web-action').forEach(el=>el.remove());
   template.content.querySelectorAll('script, style, iframe, video, object').forEach(el=>{
     warnings.add('Online embeds omitted.'); el.remove();
   });

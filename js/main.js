@@ -278,7 +278,7 @@ async function initTicker() {
     motion?.cancel();
     viewport.scrollLeft = 0;
     group.innerHTML = stories.map(a =>
-      `<a href="/pages/article?section=news&amp;slug=${encodeURIComponent(a.slug)}">${escapeHtml(smartQuotes(a.title))}</a>`
+      `<a href="/news/${encodeURIComponent(a.slug)}">${escapeHtml(smartQuotes(a.ticker_title || a.title))}</a>`
     ).join('');
     layout();
     // Also retire the alert on a tab left open overnight.
@@ -365,7 +365,10 @@ function initNav() {
   // Compare page names without ".html" (Cloudflare Pages serves clean URLs).
   const pageName = path => (path.split('/').pop() || 'index').replace(/\.html$/, '');
   let current = pageName(window.location.pathname);
-  if (current === 'article') {
+  if (document.getElementById('article-container') && location.pathname.split('/')[1] !== 'pages') {
+    current = location.pathname.split('/')[1];
+    if (current === 'memorial') current = 'obituary';
+  } else if (current === 'article') {
     const section = new URLSearchParams(window.location.search).get('section');
     if (section) current = section === 'memorial' ? 'obituary' : section;
   }
@@ -696,9 +699,11 @@ function aboveStory(a, { size, image, imageFirst = false, abstract, kicker, head
   const dek = a.summary && (abstract || image)
     ? `<p class="story-abstract${abstract ? '' : ' story-abstract-without-photo'}">${escapeHtml(a.summary)}</p>`
     : '';
+  const archive = Date.now() - Date.parse(a.date) > 180 * 86400000;
+  const note = archive && size === 'sm' ? '<span class="archive-note">From the archive</span>' : '';
   return `
     <article class="story story-above story-${size}${imageFirst ? ' image-first' : ''}">
-      <${heading} class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></${heading}>
+      ${note}<${heading} class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></${heading}>
       <div class="story-byline">${escapeHtml(a.author)}${kick} <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>
       ${img}
       ${dek}
@@ -797,7 +802,7 @@ function readingMinutes(body) {
 // Mirrors articleExtras in functions/pages/article.js: correction, author box, tags, share
 // links, and the empty container fillMoreFromSection() fills.
 function articleExtras(a, section, slug) {
-  const canonical = `${SITE_URL}/pages/article?section=${encodeURIComponent(section)}&slug=${encodeURIComponent(slug)}`;
+  const canonical = `${SITE_URL}/${encodeURIComponent(section)}/${encodeURIComponent(slug)}`;
   const u = encodeURIComponent(canonical);
   const t = encodeURIComponent(a.title);
   const tags = Array.isArray(a.tags) ? a.tags : [];
@@ -900,8 +905,9 @@ async function renderArticlePage() {
   // the HTML: keep it as is, and only fill the "More from" list.
   if (el.hasAttribute('data-ssr')) { fillMoreFromSection(); return; }
   const params = new URLSearchParams(window.location.search);
-  const section = params.get('section');
-  const slug = params.get('slug');
+  const [, folder, file] = location.pathname.split('/');
+  const section = folder === 'pages' ? params.get('section') : folder;
+  const slug = folder === 'pages' ? params.get('slug') : decodeURIComponent(file || '');
   // Fallback when the server render was unavailable: build the article here.
   try {
     if (!section || !slug) { showArticleNotFound(el); return; }
@@ -932,7 +938,7 @@ async function renderArticlePage() {
     ${hasCover ? `<div id="article-hero-img">
       <figure>
         <img src="${escapeHtml(cappedSrc(data.image))}" alt="${escapeHtml(data.title)}" fetchpriority="high" />
-        ${data.image_caption ? `<figcaption>${escapeHtml(data.image_caption)}</figcaption>` : ''}
+        ${data.image_caption || data.image_credit ? `<figcaption>${escapeHtml(data.image_caption)}${data.image_credit ? `<span class="photo-credit">${escapeHtml(data.image_credit)}</span>` : ''}</figcaption>` : ''}
       </figure>
     </div>` : ''}
     <div id="article-body" data-section="${escapeHtml(section)}">
@@ -998,7 +1004,7 @@ async function renderObituaryPage() {
       }
       <div class="tribute-text">
         <span class="tribute-tag">Tribute</span>
-        <a href="article.html?section=memorial&slug=${encodeURIComponent(a.slug)}">
+        <a href="/memorial/${encodeURIComponent(a.slug)}">
           <h3 class="tribute-headline">${escapeHtml(a.title)}</h3>
         </a>
         <p class="tribute-excerpt">${escapeHtml(a.summary)}</p>
@@ -1030,7 +1036,8 @@ document.addEventListener('DOMContentLoaded', () => {
       // "Hidden" (CMS Homepage Priority) keeps a story off the homepage; it
       // still appears on its section page, in search and in Latest.
       const lists = (await Promise.all(EDITORIAL_SECTIONS.map(name => fetchArticles(name, { list: true }))))
-        .map(list => list.filter(a => a.homepage_priority !== 'Hidden'));
+        .map(list => list.filter(a => a.homepage_priority !== 'Hidden')
+          .map(a => ({ ...a, title: smartQuotes(a.homepage_title || a.title) })));
       const sections = new Map(EDITORIAL_SECTIONS.map((name, index) => [name, lists[index]]));
       renderOpinionSidebar(sections.get('opinion'));
       renderTopStories(lists.flat());

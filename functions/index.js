@@ -19,7 +19,7 @@ export async function onRequestGet({ request, next, waitUntil, env }) {
   // "Hidden" (CMS Homepage Priority) keeps a story off the homepage.
   const sections = new Map(EDITORIAL_SECTIONS.map((name, i) => [name, lists[i]
     .filter(a => a.homepage_priority !== 'Hidden')
-    .map(a => ({ ...a, title: smartQuotes(a.title) }))]));
+    .map(a => ({ ...a, title: smartQuotes(a.homepage_title || a.title) }))]));
   setImageHost(new URL(request.url).hostname);
   const home = renderHome(sections);
 

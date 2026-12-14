@@ -6,7 +6,7 @@ date: 2026-11-13T10:00:00.000-05:00
 summary: "From Norse legend to slasher films, why the superstition around Friday the 13th still follows students into the classroom."
 tags: "culture & trends"
 ---
-# The Atmosphere
+## The Atmosphere
 
 ## The “13”
 

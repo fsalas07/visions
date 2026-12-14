@@ -8,9 +8,8 @@ source_url: "https://visions20.wixsite.com/mysite/post/faculty-inspired-event-pu
 ---
 On Thursday, April 4, 2019, the Professional Development event was held in the Paterson room in the back of the cafeteria
 
-#
 
-# Faculty showcased professional skills
+## Faculty showcased professional skills
 
 The event consisted of faculty members only, but with the obligation to allow students to partake in providing time and knowledge. The room featured 13 tables, each presenting a showcase of work in their respectful professional background.
  The tables gathered at the event were Exercise Science/Nursing, Public Health Program, Blackboard: Students View, STEM/NASA, SPM, Guided Pathways, Faculty Association, Business and CIS department, Visions, Pathway to Teacher Education, Honors program, and the History and English program. Each table was represented by a professor of the respected field.
@@ -21,9 +20,8 @@ The event consisted of faculty members only, but with the obligation to allow st
  Another representative from the event, Professor Alexandra Della Ferra, Associate Professor of English held the responsibility for the History/English program which showcased the history of Paterson.
  “The purpose of the table is to understand a different perspective and the historical side of how Paterson came into existence,” Professor Della Ferra said.
 
-#
 
-# Enticing the value of learning
+## Enticing the value of learning
 
 There are several opportunities for students to enroll in courses, related or none related for major requirements, to prepare them for a four-year school.
  Peter Hynes, Associate Dean for Academic Supportive Service, held the responsibility for presenting the newly introduced program “Student Planning Module” which allows student to successfully plan out their schedule. The purpose of his table was to advise faculty of tutor services, guided pathway for students, and advice for returning students. The goal set by Dean Hynes was for students to get comfortable with using the module earlier in the semester—allowing students to think more about their future. “More knowledge is better. The more you know, the better off you are, logistically….” Dean Hynes noted.
