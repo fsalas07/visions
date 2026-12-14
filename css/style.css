@@ -3,6 +3,16 @@
    Values from _reference/sectionprincetonian.html (their master.css,
    rem x 17px root). Orange accent #e87722 replaced by Visions maroon.
    ══════════════════════════════════════════════════ */
+
+/* Self-hosted Barlow and PT Serif (latin subset, SIL OFL 1.1), same files
+   Google Fonts serves. Two of them are preloaded in every page's <head>. */
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/fonts/barlow-400-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap; src: url("/assets/fonts/barlow-600-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 700; font-display: swap; src: url("/assets/fonts/barlow-700-latin.woff2") format("woff2"); }
+@font-face { font-family: "PT Serif"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/fonts/pt-serif-400-latin.woff2") format("woff2"); }
+@font-face { font-family: "PT Serif"; font-style: italic; font-weight: 400; font-display: swap; src: url("/assets/fonts/pt-serif-400-italic-latin.woff2") format("woff2"); }
+@font-face { font-family: "PT Serif"; font-style: normal; font-weight: 700; font-display: swap; src: url("/assets/fonts/pt-serif-700-latin.woff2") format("woff2"); }
+
 :root {
     /* Fonts: Barlow + PT Serif are the Princetonian's own free fallbacks */
     --font-sans: "Barlow", "Helvetica Neue", Arial, sans-serif;
@@ -14,7 +24,7 @@
     --color-headline-hover: #5c5b5b;
     --color-accent: #bb1119;
     --color-rule-dark: #303030;
-    --color-deck: #767575;
+    --color-deck: #595959;
     --color-border-dark: #343a40;
     --color-border-gray: #999;
     --color-border-light: #dee2e6;
@@ -44,7 +54,7 @@
     /* Article page */
     --fs-article-kicker: 18px;     --lh-article-kicker: 20.16px;
     --fs-article-headline: 42px;   --lh-article-headline: 45px;
-    --fs-article-deck: 26px;       --lh-article-deck: 29.12px;
+    --fs-article-deck: 21px;       --lh-article-deck: 28px;
     --fs-article-author: 14px;     --lh-article-author: 20px;
     --fs-caption: 14px;            --lh-caption: 20px;
     --fs-article-body: 20px;       --lh-article-body: 30px;
@@ -95,6 +105,26 @@ a {
 
 a:hover {
     color: var(--color-accent);
+}
+
+/* One visible keyboard focus ring everywhere (6.3:1 on white). The skip
+   link's target <main tabindex="-1"> takes focus too; it needs no ring. */
+:focus-visible {
+    outline: 2px solid #0b57d0;
+    outline-offset: 2px;
+}
+
+main[tabindex="-1"]:focus-visible {
+    outline: none;
+}
+
+/* Inline social icons, sized by the link's font-size like the old icon font */
+.icon {
+    display: inline-block;
+    width: 0.875em;
+    height: 1em;
+    vertical-align: -0.125em;
+    fill: currentColor;
 }
 
 .meta-divider {
@@ -253,17 +283,16 @@ a:hover {
     width: 150px;
     height: 24px;
     padding: 0 var(--space-2);
-    border: 1px solid var(--color-border-light);
+    border: 1px solid #767676;
     border-right: none;
     border-radius: 0;
-    outline: none;
     font-family: var(--font-sans);
     font-size: var(--fs-nav);
     color: var(--color-text);
 }
 
 #search-bar input:focus {
-    border-color: var(--color-border-gray);
+    border-color: var(--color-text);
 }
 
 #search-bar button {
@@ -443,26 +472,38 @@ a:hover {
     color: var(--color-headline-hover);
 }
 
+/* Three link columns. Each is a <details open>: always open on wider
+   screens, an accordion on phones (main.js closes them there). */
 #footer-cols {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 720px;
     column-gap: var(--gutter);
 }
 
 .footer-col {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
     margin-bottom: var(--space-2);
     overflow-wrap: anywhere;
 }
 
+.footer-col-links {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
 .footer-col-label {
+    display: block;
+    list-style: none;
     font-family: var(--font-sans);
     font-size: var(--fs-footer);
     line-height: var(--lh-footer);
     font-weight: 700;
     color: var(--color-text);
+}
+
+.footer-col-label::-webkit-details-marker {
+    display: none;
 }
 
 #footer-bottom {
@@ -472,6 +513,22 @@ a:hover {
 
 #footer-bottom p {
     font-size: 80%;
+}
+
+@media (min-width: 768px) {
+    .footer-col-label {
+        pointer-events: none;
+    }
+
+    #footer-bottom {
+        text-align: left;
+    }
+
+    /* 24px+ tap targets: 20px line + 3px above and below */
+    .footer-col a,
+    #utility-nav a {
+        padding-block: 3px;
+    }
 }
 
 @media (min-width: 992px) {
@@ -489,11 +546,35 @@ a:hover {
 
     #footer-cols {
         grid-template-columns: minmax(0, 1fr);
-        text-align: center;
+        max-width: none;
+        border-top: 1px solid var(--color-border-light);
     }
 
     .footer-col {
+        margin-bottom: 0;
+        border-bottom: 1px solid var(--color-border-light);
+    }
+
+    .footer-col-label {
+        display: flex;
+        justify-content: space-between;
         align-items: center;
+        min-height: 44px;
+        cursor: pointer;
+    }
+
+    .footer-col-label::after {
+        content: "+";
+        font-size: 20px;
+        font-weight: 400;
+    }
+
+    .footer-col[open] > .footer-col-label::after {
+        content: "\2212";
+    }
+
+    .footer-col-links {
+        padding-bottom: var(--space-2);
     }
 }
 
@@ -760,6 +841,13 @@ a:hover {
 
 .small-strip-grid .story-above {
     margin-bottom: var(--space-4);
+}
+
+/* Phones: section roundups run one story per row */
+@media (max-width: 767.98px) {
+    .small-strip-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 /* Below 992px: sidebar drops under the main column; vertical rules go away,
@@ -1048,13 +1136,16 @@ a:hover {
     display: block;
 }
 
-/* No face-aware cropping available: cover crop, anchored to the top */
+/* No face-aware cropping available: cover crop, anchored near the top so
+   portraits and statues keep their heads. The light fill keeps the frame
+   from showing as a blank gap while a lazy image decodes. */
 .story-img {
     display: block;
     width: 100%;
     aspect-ratio: 4 / 3;
     object-fit: cover;
-    object-position: center 30%;
+    object-position: center 15%;
+    background: #f2f2f2;
 }
 
 /* Top story: headline, byline, 4:3 image, abstract */
@@ -1114,8 +1205,10 @@ a:hover {
     margin-bottom: 15px;
 }
 
+/* KICKER | time, above the headline on mixed-section lists (search, author,
+   tag, More from); section fronts leave it out. */
 .story-meta {
-    margin-top: var(--space-2);
+    margin-bottom: var(--space-1);
 }
 
 /* Main column (top story + list) | 330px "Latest" sidebar */
@@ -1382,36 +1475,6 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
 
 .staff-socials a:hover {
     text-decoration: underline;
-}
-
-#hero-left, #hero-right,
-.strip-inner, .small-strip-grid {
-    opacity: 0;
-    transition: opacity 0.3s ease;
-}
-
-.content-loaded #hero-left,
-.content-loaded #hero-right,
-.content-loaded .strip-inner, .content-loaded .small-strip-grid {
-    opacity: 1;
-}
-
-#section-top, #section-row2, #section-list {
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.content-loaded #section-top, .content-loaded #section-row2, .content-loaded #section-list {
-  opacity: 1;
-}
-
-#article-container {
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.content-loaded #article-container {
-  opacity: 1;
 }
 
 /* ── OBITUARY PAGE ── */
@@ -1734,9 +1797,9 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     }
 
     #header-meta {
-        font-size: 16px;
-        font-weight: 600;
-        color: var(--color-text);
+        font-size: 13px;
+        font-weight: 400;
+        color: #595959;
     }
 
     /* Menu: centered stack of section links, then search, then extras */
@@ -1831,10 +1894,14 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     }
 
     .story-lg .story-headline,
-    .story-top .story-headline,
-    .small-strip-grid .story-above:first-child .story-headline {
+    .story-top .story-headline {
         font-size: 26px;
         line-height: 30px;
+    }
+
+    .small-strip-grid .story-above:first-child .story-headline {
+        font-size: 22px;
+        line-height: 26px;
     }
 
     .story-md .story-headline,
@@ -1896,10 +1963,6 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     .story-row .story-abstract {
         order: 3;
         margin-top: var(--space-1);
-    }
-
-    .story-row .story-meta {
-        order: 4;
     }
 
     /* Article page */
@@ -2057,7 +2120,6 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
   }
 
   #article-container {
-    opacity: 1 !important;
     max-width: none;
   }
 
@@ -2144,6 +2206,12 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
 
     .front-page #hero .image-first .story-thumb {
         order: -1;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .front-page .front-page-grid {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
@@ -2353,6 +2421,11 @@ html {
     grid-row: 1;
 }
 
+/* The search page has its own form: don't show the header's copy too */
+.search-page #search-bar {
+    display: none;
+}
+
 .search-page-form {
     max-width: 680px;
     margin-bottom: 28px;
@@ -2389,7 +2462,7 @@ html {
 
 /* Articles and newspaper information */
 #article-headline {
-    font-size: clamp(32px, 4.1vw, 55px);
+    font-size: clamp(30px, 3.3vw, 44px);
     line-height: 1.07;
     letter-spacing: -0.025em;
 }
@@ -2398,16 +2471,19 @@ html {
     overflow-wrap: anywhere;
 }
 
+/* About 65-70 characters a line; figures and embeds keep the full column */
+#article-body > :is(p, ul, ol, blockquote) {
+    max-width: 620px;
+}
+
+/* Portrait photos are narrower than the column: center them */
 #article-hero-img img {
     display: block;
     width: auto;
     max-width: 100%;
     max-height: 75vh;
     height: auto;
-}
-
-#article-container[data-static] {
-    opacity: 1;
+    margin-inline: auto;
 }
 
 .page-prose {
@@ -2428,6 +2504,29 @@ html {
 
 .staff-card {
     min-width: 0;
+}
+
+/* Five section editors share one row on desktop instead of 4 + 1 */
+@media (min-width: 992px) {
+    .staff-editors .staff-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 24px;
+    }
+}
+
+/* Stand-in for a missing headshot, same 4:5 frame as the photos */
+.staff-photo.staff-monogram {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f2f0ec;
+    color: var(--color-accent);
+    font: 700 clamp(30px, 4vw, 46px)/1 var(--font-serif);
+    letter-spacing: 0.06em;
+}
+
+.staff-name .nowrap {
+    white-space: nowrap;
 }
 
 .staff-photo {
@@ -2582,13 +2681,6 @@ html {
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    #hero-left, #hero-right, .strip-inner, .small-strip-grid,
-    #section-top, #section-row2, #section-list, #article-container {
-        transition: none;
-    }
-}
-
 
 .newsroom-nav {
     display: flex;
@@ -2636,17 +2728,6 @@ html {
     border-bottom-color: var(--color-border-dark);
 }
 
-/* This source image contains side bars. A 4:3 crop matches its photo area. */
-#section-featured .story-img[src$="/circle-of-change-2026-stage.jpg"],
-#article-hero-img img[src$="/circle-of-change-2026-stage.jpg"] {
-    aspect-ratio: 4 / 3;
-    width: 100%;
-    height: auto;
-    max-height: none;
-    object-fit: cover;
-    object-position: center;
-}
-
 #section-main[data-layout="reading"] #section-featured .story-thumb {
     order: 1;
     margin-block: 8px;
@@ -2671,6 +2752,38 @@ html {
     [data-layout="reading"] #section-featured .story-above .story-byline,
     [data-layout="reading"] #section-featured .story-above .story-abstract {
         grid-column: 1;
+    }
+}
+
+/* News, Sports, Off-Campus: a landscape lead photo sits beside its headline
+   on wider screens, so headline, byline and deck stay above the fold.
+   (Portrait leads keep their own .portrait-lead split.) */
+@media (min-width: 768px) {
+    [data-layout="reporting"] #section-featured .story-above:has(.story-thumb):not(.portrait-lead) {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr;
+        align-items: start;
+        gap: 0 clamp(18px, 3vw, 34px);
+    }
+
+    [data-layout="reporting"] #section-featured .story-above:not(.portrait-lead) .story-thumb {
+        grid-column: 1;
+        grid-row: 1 / span 3;
+        margin: 0;
+    }
+
+    [data-layout="reporting"] #section-featured .story-above:not(.portrait-lead) :is(.story-headline, .story-byline, .story-abstract) {
+        grid-column: 2;
+    }
+
+    [data-layout="reporting"] #section-featured .story-above:not(.portrait-lead) .story-img {
+        aspect-ratio: 3 / 2;
+        margin: 0;
+    }
+
+    [data-layout="reporting"] #section-featured .story-above:has(.story-thumb) .story-headline {
+        font-size: clamp(24px, 2.55vw, 40px);
     }
 }
 
@@ -2742,7 +2855,6 @@ html {
 }
 
 .story-row:not(:has(.story-thumb)) .story-meta {
-    order: -1;
     margin: 0;
 }
 
@@ -2784,7 +2896,7 @@ html {
         flex-wrap: wrap;
         align-items: center;
         column-gap: var(--space-3);
-        padding-block: 7px;
+        padding-block: 4px; /* + 3px on each link = the old 7px */
     }
 
     #utility-nav a {
@@ -2883,14 +2995,16 @@ html {
     }
 }
 
-/* Articles: drop cap on features and opinion, pull quotes for > blocks */
-#article-body:is([data-section="features"], [data-section="opinion"]) > p:first-of-type::first-letter {
+/* Articles: drop cap on features and opinion, pull quotes for > blocks.
+   .has-dropcap is set (server and browser render) only when the first
+   paragraph runs 160+ characters, so a short intro never leaves it hanging. */
+#article-body.has-dropcap:is([data-section="features"], [data-section="opinion"]) > p:first-of-type::first-letter {
     float: left;
     font-family: var(--font-serif);
     font-weight: 700;
-    font-size: 5.1em;
-    line-height: 0.74;
-    margin: 0.07em 0.07em 0 0;
+    font-size: 3.4em;
+    line-height: 0.82;
+    margin: 0.06em 0.08em 0 0;
     color: var(--color-text);
 }
 

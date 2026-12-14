@@ -160,8 +160,9 @@ function searchArticles(articles, query) {
 // ── NAV: MOBILE MENU TOGGLE + CURRENT-PAGE HIGHLIGHT (every page) ──
 // The header markup is identical on every page, so the active link is set
 // here instead of in the HTML. Below 992px the CSS collapses the links behind
-// the menu button only after 'nav-ready' is added, so the nav stays usable if
-// this script never runs.
+// the menu button when the header has 'nav-ready'. The HTML ships with that
+// class (so the menu doesn't flash open, then shut), and a <noscript> style in
+// every page's <head> keeps the links visible when scripts are off.
 function initNav() {
   const header = document.getElementById('site-header');
   const toggle = document.getElementById('nav-toggle');
@@ -220,6 +221,25 @@ function initNav() {
   });
 }
 
+// ── FOOTER ACCORDIONS (every page) ──
+// The footer's link columns ship as <details open>, so they are readable
+// without JS. On phones they become an accordion, closed until tapped; wider
+// screens keep every column open and their labels out of the tab order.
+function initFooterAccordions() {
+  const cols = document.querySelectorAll('#footer-cols details.footer-col');
+  if (!cols.length || !window.matchMedia) return;
+  const phone = window.matchMedia('(max-width: 767.98px)');
+  const sync = () => cols.forEach(col => {
+    col.open = !phone.matches;
+    col.querySelector('summary').tabIndex = phone.matches ? 0 : -1;
+  });
+  sync();
+  phone.addEventListener('change', sync);
+  cols.forEach(col => col.addEventListener('toggle', () => {
+    if (!phone.matches && !col.open) col.open = true;
+  }));
+}
+
 // ── RENDER SEARCH RESULTS PAGE ──
 async function renderSearchPage() {
   const resultsEl = document.getElementById('search-results');
@@ -232,7 +252,8 @@ async function renderSearchPage() {
   const emptyEl = document.getElementById('search-empty');
   document.querySelectorAll('input[name=q]').forEach(input => { input.value = query; });
 
-  if (headingEl) headingEl.textContent = query ? `Results for "${query}"` : 'Search';
+  const quoted = `“${query}”`;
+  if (headingEl) headingEl.textContent = query ? `Searching for ${quoted}…` : 'Search';
 
   if (!query) {
     if (emptyEl) {
@@ -240,29 +261,28 @@ async function renderSearchPage() {
       if (textEl) textEl.textContent = 'Enter a headline, topic, or name to find stories.';
       emptyEl.style.display = 'flex';
     }
-    document.body.classList.add('content-loaded');
     return;
   }
 
+  // The first search of a visit loads every section, which takes a moment.
+  resultsEl.innerHTML = '<p class="page-status" role="status">Searching every section…</p>';
   const all = await fetchAllArticlesFlat();
   const results = searchArticles(all, query);
+  if (headingEl) headingEl.textContent = `${results.length} result${results.length === 1 ? '' : 's'} for ${quoted}`;
 
   if (!results.length) {
     if (emptyEl) {
       const textEl = document.getElementById('search-empty-text');
-      if (textEl) textEl.textContent = `No results found for "${query}". Try a different search term.`;
+      if (textEl) textEl.textContent = `No stories match ${quoted}. Try a different search term.`;
       emptyEl.style.display = 'flex';
     }
     resultsEl.innerHTML = '';
-    document.body.classList.add('content-loaded');
     return;
   }
 
   if (emptyEl) emptyEl.style.display = 'none';
 
   resultsEl.innerHTML = results.map(a => storyRow(a, a.url, a.section)).join('');
-
-  document.body.classList.add('content-loaded');
 }
 
 // ── AUTHOR AND TAG PAGES ──
@@ -287,7 +307,6 @@ async function renderFilterPage() {
 
   resultsEl.innerHTML = matches.map(a => storyRow(a, a.url, a.section)).join('');
   emptyEl.style.display = matches.length ? 'none' : 'flex';
-  document.body.classList.add('content-loaded');
 }
 
 // ── RELATIVE TIME ──
@@ -345,17 +364,18 @@ function renderTopStories(articles) {
   const side = rest.slice(0, 2);
   const more = rest.slice(2);
 
+  // h2: the page's only h1 is the screen-reader title above.
   heroEl.innerHTML = `
     <div class="top-row top-row-1">
       <div class="top-col top-col-lead">
-        ${aboveStory(lead, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: true, priority: true })}
+        ${aboveStory(lead, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: true, heading: 'h2', priority: true })}
       </div>
       ${side.length ? `<div class="top-col top-col-side">
-        ${side.map(a => aboveStory(a, { size: 'md', image: false, abstract: true, kicker: true })).join('')}
+        ${side.map(a => aboveStory(a, { size: 'md', image: false, abstract: true, kicker: true, heading: 'h2' })).join('')}
       </div>` : ''}
     </div>
     ${more.length ? `<div class="front-page-grid">
-      ${more.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: true, lazy: true })).join('')}
+      ${more.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: true, heading: 'h2', lazy: true })).join('')}
     </div>` : ''}`;
 }
 
@@ -374,11 +394,11 @@ function renderOpinionSidebar(articles) {
   markUsed(picked);
   const items = picked.map(a => `
     <div class="opinion-article">
-      <h4 class="opinion-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></h4>
+      <h3 class="opinion-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></h3>
       <p class="opinion-author">${escapeHtml(a.author)}</p>
     </div>
   `).join('');
-  el.innerHTML = `<h3 id="opinion-label">Opinion</h3>${items}`;
+  el.innerHTML = `<h2 id="opinion-label">Opinion</h2>${items}`;
 }
 
 // ── RENDER LARGE STRIP ──
@@ -436,16 +456,18 @@ function storyByline(a, withTime) {
   return `<div class="story-byline">${escapeHtml(a.author)}${time}</div>`;
 }
 
-// Main-list item: 4:3 thumb | headline, byline, abstract, then KICKER | time.
-function storyRow(a, url, section) {
+// Main-list item: 4:3 thumb | KICKER | time, headline, byline, abstract.
+// Single-section lists (section fronts, More from) pass kicker: false: the
+// kicker would only repeat the page's section, so the time joins the byline.
+function storyRow(a, url, section, { kicker = true } = {}) {
   return `
     <article class="story story-row">
       ${storyImage(a, url, true)}
       <div class="story-text">
+        ${kicker ? `<div class="story-meta"><span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>` : ''}
         <h2 class="story-headline"><a href="${escapeHtml(url)}">${escapeHtml(a.title)}</a></h2>
-        ${storyByline(a, false)}
+        ${storyByline(a, !kicker)}
         ${a.summary ? `<p class="story-abstract">${escapeHtml(a.summary)}</p>` : ''}
-        <div class="story-meta"><span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>
       </div>
     </article>`;
 }
@@ -491,7 +513,10 @@ async function renderSectionPage() {
   const otherSections = EDITORIAL_SECTIONS.filter(name => name !== section);
   const latestRequest = Promise.all(otherSections.map(loadSection));
   const sectionArticles = await sectionRequest;
-  const articles = sectionArticles || [];
+  const articles = [...(sectionArticles || [])];
+  // A story flagged Lead (CMS Homepage Priority) also leads its section front.
+  const leadIndex = articles.findIndex(a => a.homepage_priority === 'Lead');
+  if (leadIndex > 0) articles.unshift(...articles.splice(leadIndex, 1));
   const perPage = 20;
   const pageCount = Math.max(1, Math.ceil(articles.length / perPage));
   const requested = parseInt(new URLSearchParams(window.location.search).get('page'), 10) || 1;
@@ -516,7 +541,7 @@ async function renderSectionPage() {
   const right = document.getElementById('section-right');
   const items = mainList.map(article => layout === 'visual'
     ? aboveStory(article, { size: 'md', image: true, imageFirst: true, abstract: true, kicker: false, heading: 'h2', lazy: true })
-    : storyRow(article, article.url, section)).join('');
+    : storyRow(article, article.url, section, { kicker: false })).join('');
   list.innerHTML = `<div class="section-stories">${items}</div>`;
   if (pageCount > 1) {
     list.innerHTML += `
@@ -529,7 +554,6 @@ async function renderSectionPage() {
   list.hidden = !mainList.length;
   right.hidden = true;
   document.getElementById('section-body').hidden = !featured && !mainList.length;
-  document.body.classList.add('content-loaded');
 
   const latest = (await latestRequest).flatMap(stories => stories || [])
     .sort((a, b) => new Date(b.date) - new Date(a.date))
@@ -585,10 +609,12 @@ async function fillMoreFromSection() {
   const el = document.getElementById('more-from-section');
   if (!el || el.children.length) return;
   const { section, slug } = el.dataset;
-  const others = ((await loadSection(section)) || []).filter(a => a.slug !== slug).slice(0, 3);
+  // "Hidden" stories (e.g. a death notice) stay out of unrelated story trays.
+  const others = ((await loadSection(section)) || [])
+    .filter(a => a.slug !== slug && a.homepage_priority !== 'Hidden').slice(0, 3);
   if (!others.length) return;
   el.innerHTML = `<h2 class="more-heading">More from ${sectionLabel(section)}</h2>` +
-    others.map(a => storyRow(a, a.url, section)).join('');
+    others.map(a => storyRow(a, a.url, section, { kicker: false })).join('');
 }
 
 // Give portrait lead photos a layout that preserves the original framing.
@@ -615,16 +641,40 @@ document.addEventListener('click', e => {
   if (navigator.clipboard) navigator.clipboard.writeText(btn.dataset.url).then(done, () => {});
 });
 
+// Mirrors hasDropCap in functions/pages/article.js: the drop cap only goes on
+// an opening paragraph long enough (160+ characters) to wrap around it.
+function hasDropCap(body) {
+  const first = body.querySelector(':scope > p');
+  return Boolean(first) && first.textContent.trim().length >= 160;
+}
+
+// marked is only needed when the server render was unavailable, so it loads
+// on demand. Same pinned version and hash as functions/_lib/marked.esm.js.
+function loadMarked() {
+  if (typeof marked !== 'undefined') return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/marked@18.0.14/lib/marked.umd.js';
+    script.integrity = 'sha384-2vpGtuKqJvFlwJqYnf/wUMuzUfhUnYBt9oay0e2yaFcq0Dh6/aEbQ8YAOeKGzlYo';
+    script.crossOrigin = 'anonymous';
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
 async function renderArticlePage() {
   const el = document.getElementById('article-container');
   if (!el) return;
   // 404.html reuses this layout with fixed text.
-  if (el.hasAttribute('data-static')) { document.body.classList.add('content-loaded'); return; }
+  if (el.hasAttribute('data-static')) return;
+  // functions/pages/article.js already rendered the story (or its 404) into
+  // the HTML: keep it as is, and only fill the "More from" list.
+  if (el.hasAttribute('data-ssr')) { fillMoreFromSection(); return; }
   const params = new URLSearchParams(window.location.search);
   const section = params.get('section');
   const slug = params.get('slug');
-  // The server (functions/pages/article.js) already put the article into the
-  // HTML. If anything below fails, keep that version and still reveal it.
+  // Fallback when the server render was unavailable: build the article here.
   try {
     if (!section || !slug) { showArticleNotFound(el); return; }
 
@@ -632,7 +682,8 @@ async function renderArticlePage() {
     if (res.status === 404) { showArticleNotFound(el); return; }
     if (!res.ok) return;
     const data = await res.json();
-    if (!data || !data.title || typeof marked === 'undefined') return;
+    if (!data || !data.title) return;
+    await loadMarked();
     data.title = smartQuotes(data.title);
 
     document.title = `${data.title} | The Panther Vision`;
@@ -658,9 +709,12 @@ async function renderArticlePage() {
     </div>
     ${articleExtras(data, section, slug)}`;
 
+    const body = document.getElementById('article-body');
+    body.classList.toggle('has-dropcap', hasDropCap(body));
     runAllowedScripts(el);
+  } catch {
+    // Network or script-load failure: leave the page as it is.
   } finally {
-    document.body.classList.add('content-loaded');
     fillMoreFromSection();
   }
 }
@@ -721,18 +775,13 @@ async function renderObituaryPage() {
       </div>
     </div>
   `).join('');
-
-  document.body.classList.add('content-loaded');
 }
 
 // ── INIT ──
 document.addEventListener('DOMContentLoaded', () => {
   setDate();
   initNav();
-
-  // Each page reveals its content (opacity) via 'content-loaded'. Add it even
-  // if rendering fails, so a single error can't leave the page blank.
-  const reveal = () => document.body.classList.add('content-loaded');
+  initFooterAccordions();
 
   if (document.getElementById('hero-left')) {
     (async () => {
@@ -744,18 +793,17 @@ document.addEventListener('DOMContentLoaded', () => {
       renderOpinionSidebar(sections.get('opinion'));
       renderTopStories(lists.flat());
       renderLargeStrip(sections.get('news'), 'news-strip');
-      renderLargeStrip(sections.get('opinion'), 'opinion-strip');
       renderSmallStrip(sections.get('sports'), 'sports-strip');
       renderSmallStrip(sections.get('features'), 'features-strip');
       renderSmallStrip(sections.get('arts-culture'), 'arts-strip');
       renderSmallStrip(sections.get('off-campus'), 'off-campus-strip');
-    })().finally(reveal);
+    })();
   }
   if (document.getElementById('obituary-tributes')) {
-    renderObituaryPage().finally(reveal);
+    renderObituaryPage();
   }
   if (document.getElementById('section-main')) {
-    renderSectionPage().finally(reveal);
+    renderSectionPage();
   }
 
   if (document.getElementById('article-container')) {
@@ -763,10 +811,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (document.getElementById('search-results')) {
-    renderSearchPage().finally(reveal);
+    renderSearchPage();
   }
 
   if (document.getElementById('filter-results')) {
-    renderFilterPage().finally(reveal);
+    renderFilterPage();
   }
 });

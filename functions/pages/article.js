@@ -1,8 +1,9 @@
-// Server-renders /pages/article so search engines and link previews (iMessage,
-// LinkedIn, Instagram, etc.) get the real headline, summary, image, and text
-// in the HTML itself, instead of the placeholder page that js/main.js fills in
-// after load. js/main.js still renders the article in the browser exactly as
-// before; this only changes what the server sends.
+// Server-renders /pages/article so readers, search engines and link previews
+// (iMessage, LinkedIn, Instagram, etc.) get the real headline, summary, image,
+// and text in the HTML itself. #article-container gets data-ssr, which tells
+// js/main.js to leave the story alone (no second fetch, no re-render) and only
+// fill "More from". js/main.js builds the article itself only when this
+// render was unavailable (API down), so its template must stay in sync.
 import { marked } from '../_lib/marked.esm.js';
 import { SITE_NAME, API_URL, escapeHtml, articleUrl, absoluteUrl, SECURITY_HEADERS } from '../_lib/site.js';
 
@@ -82,11 +83,35 @@ const NOT_FOUND_HTML = `
     <p id="article-subheadline">That story may have moved or been removed. <a href="/">Back to the homepage</a>.</p>
   `;
 
+// Mirrors runAllowedScripts in js/main.js: embed scripts from these origins
+// are kept (they run as the page loads); every other <script> is removed.
+const ALLOWED_SCRIPT_ORIGINS = ['https://public.flourish.studio/'];
+
+function keepAllowedScripts(html) {
+  return html.replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, (m, attrs) => {
+    const src = (attrs.match(/\ssrc\s*=\s*["']([^"']+)["']/i) || [])[1] || '';
+    return src && ALLOWED_SCRIPT_ORIGINS.some(origin => src.startsWith(origin))
+      ? `<script src="${escapeHtml(src)}" async></script>`
+      : '';
+  });
+}
+
+// Mirrors hasDropCap in js/main.js: the drop cap only goes on an opening
+// paragraph long enough (160+ characters) to wrap around it. Nested blocks are
+// dropped first so the match is the body's first top-level <p>.
+function hasDropCap(bodyHtml) {
+  const topLevel = bodyHtml.replace(/<(blockquote|figure|ul|ol|table)\b[\s\S]*?<\/\1>/gi, '');
+  const first = topLevel.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i);
+  if (!first) return false;
+  const text = first[1].replace(/<[^>]*>/g, '').replace(/&[#\w]+;/g, 'x').trim();
+  return text.length >= 160;
+}
+
 function notFound(page) {
   const out = new HTMLRewriter()
     .on('title', { element(el) { el.setInnerContent(`Story not found | ${SITE_NAME}`); } })
     .on('head', { element(el) { el.append('<meta name="robots" content="noindex" />', { html: true }); } })
-    .on('#article-container', { element(el) { el.setInnerContent(NOT_FOUND_HTML, { html: true }); } })
+    .on('#article-container', { element(el) { el.setAttribute('data-ssr', ''); el.setInnerContent(NOT_FOUND_HTML, { html: true }); } })
     .transform(page);
   const response = new Response(out.body, { status: 404, headers: out.headers });
   response.headers.delete('ETag');
@@ -154,8 +179,7 @@ export async function onRequestGet({ request, next }) {
   `;
 
   // Same structure as the template in renderArticlePage() (js/main.js).
-  // Scripts are stripped: the browser render re-adds only allowlisted embeds.
-  const bodyHtml = addCaptions(marked.parse(a.body || '')).replace(/<script\b[\s\S]*?<\/script>/gi, '')
+  const bodyHtml = keepAllowedScripts(addCaptions(marked.parse(a.body || '')))
     .replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"');
   const date = new Date(a.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
   const summary = a.summary?.trim();
@@ -171,7 +195,7 @@ export async function onRequestGet({ request, next }) {
         ${a.image_caption ? `<figcaption>${escapeHtml(a.image_caption)}</figcaption>` : ''}
       </figure>
     </div>` : ''}
-    <div id="article-body" data-section="${escapeHtml(section)}">
+    <div id="article-body"${hasDropCap(bodyHtml) ? ' class="has-dropcap"' : ''} data-section="${escapeHtml(section)}">
       ${bodyHtml}
     </div>
     ${articleExtras(a, section, slug, canonical)}
@@ -180,7 +204,7 @@ export async function onRequestGet({ request, next }) {
   const out = new HTMLRewriter()
     .on('title', { element(el) { el.setInnerContent(`${a.title} | ${SITE_NAME}`); } })
     .on('head', { element(el) { el.append(meta, { html: true }); } })
-    .on('#article-container', { element(el) { el.setInnerContent(article, { html: true }); } })
+    .on('#article-container', { element(el) { el.setAttribute('data-ssr', ''); el.setInnerContent(article, { html: true }); } })
     .transform(page);
 
   const response = new Response(out.body, out);
