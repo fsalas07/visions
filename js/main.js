@@ -447,12 +447,58 @@ function renderSmallStrip(articles, containerId) {
 // Shared markup pieces for story listings. Articles without an image render
 // as text-only items (no empty image box).
 // lazy: list images below the fold load on demand. Lead images stay eager.
-function storyImage(a, url, lazy, priority) {
+// ── RESPONSIVE IMAGES ──
+// On the live site, Cloudflare Image Transformations (/cdn-cgi/image) serve
+// each photo at the width its slot needs, as AVIF/WebP where the browser takes
+// them. Local copies and *.pages.dev previews have no /cdn-cgi/image, so there
+// the original file is used. If a resized copy fails to load,
+// dropBrokenImage() falls back to the original. Mirrored in
+// functions/_lib/render.js.
+const RESIZE_IMAGES = /^(www\.)?thepanthervision\.com$/.test(location.hostname);
+const IMAGE_WIDTHS = [480, 800, 1200, 1600];
+// Widest each slot gets on desktop (measured); phones show photos full width.
+const IMAGE_SIZES = {
+  card: '(max-width: 767px) calc(100vw - 30px), 340px',
+  medium: '(max-width: 767px) calc(100vw - 30px), 490px',
+  lead: '(max-width: 767px) calc(100vw - 30px), 780px'
+};
+
+// The site's own photo path, URL-encoded for /cdn-cgi/image, or '' when the
+// photo can't be resized here.
+function resizablePath(src) {
+  const path = String(src || '').trim();
+  if (!RESIZE_IMAGES || !/^\/assets\/images\/[^?#]+\.(jpe?g|png|webp|avif)$/i.test(path)) return '';
+  try { return encodeURI(decodeURI(path)).replace(/,/g, '%2C'); } catch { return ''; }
+}
+
+// Story photos: their CSS width is fixed (width: 100%), so the browser can
+// pick a copy from srcset.
+function responsiveAttrs(src, sizes) {
+  const url = resizablePath(src);
+  if (!url) return '';
+  const srcset = IMAGE_WIDTHS.map(w => `/cdn-cgi/image/width=${w},fit=scale-down,format=auto,onerror=redirect${url} ${w}w`).join(', ');
+  return ` srcset="${escapeHtml(srcset)}" sizes="${sizes}"`;
+}
+
+// Article photos (hero and body) display at their own size, up to the column
+// width. A srcset would change that size for photos narrower than the column,
+// so they get one copy capped at 1440px (2x the column) instead.
+function cappedSrc(src) {
+  const url = resizablePath(src);
+  return url ? `/cdn-cgi/image/width=1440,fit=scale-down,format=auto,onerror=redirect${url}` : src;
+}
+
+function resizeBodyImages(html) {
+  return html.replace(/(<img\b[^>]*?\ssrc=")([^"]*)"/gi, (m, before, src) =>
+    `${before}${escapeHtml(cappedSrc(src.replace(/&amp;/g, '&')))}"`);
+}
+
+function storyImage(a, url, lazy, priority, sizes = IMAGE_SIZES.card) {
   const source = a.image?.trim();
   if (!source) return '';
   const loading = lazy ? ' loading="lazy" decoding="async"' : '';
   const fetchPriority = priority ? ' fetchpriority="high"' : lazy ? ' fetchpriority="low"' : '';
-  return `<a href="${escapeHtml(url)}" class="story-thumb"><img src="${escapeHtml(source)}" alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
+  return `<a href="${escapeHtml(url)}" class="story-thumb"><img src="${escapeHtml(source)}"${responsiveAttrs(source, sizes)} alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
 }
 
 function storyByline(a, withTime) {
@@ -482,7 +528,7 @@ function storyRow(a, url, section, { kicker = true } = {}) {
 // visibly labeled wherever sections are mixed (top zone).
 function aboveStory(a, { size, image, imageFirst = false, abstract, kicker, heading = 'h3', lazy = false, priority = false }) {
   const kick = kicker ? ` <span class="meta-divider">|</span> <span class="section-tag">${sectionLabel(a.section)}</span>` : '';
-  const img = image ? storyImage(a, a.url, lazy, priority) : '';
+  const img = image ? storyImage(a, a.url, lazy, priority, IMAGE_SIZES[{ lg: 'lead', md: 'medium' }[size] || 'card']) : '';
   const dek = a.summary && (abstract || image)
     ? `<p class="story-abstract${abstract ? '' : ' story-abstract-without-photo'}">${escapeHtml(a.summary)}</p>`
     : '';
@@ -634,6 +680,17 @@ document.addEventListener('load', event => {
 
 // A missing image should leave the story readable without an empty frame.
 function dropBrokenImage(image) {
+  // A resized copy failed (e.g. /cdn-cgi/image unavailable): use the original.
+  if (image.hasAttribute('srcset')) {
+    image.removeAttribute('srcset');
+    image.removeAttribute('sizes');
+    return;
+  }
+  const src = image.getAttribute('src') || '';
+  if (src.startsWith('/cdn-cgi/image/')) {
+    image.setAttribute('src', src.replace(/^\/cdn-cgi\/image\/[^/]+/, ''));
+    return;
+  }
   if (image.matches?.('.story-img')) image.closest('.story-thumb')?.remove();
   if (image.matches?.('img.tribute-img')) image.remove();
   if (image.matches?.('#article-hero-img img')) image.closest('#article-hero-img')?.remove();
@@ -707,12 +764,12 @@ async function renderArticlePage() {
     <p class="author-meta"><span class="article-author">By <a href="/pages/author?name=${encodeURIComponent(data.author)}">${escapeHtml(data.author)}</a></span> <span class="meta-divider">|</span> <span class="article-date">${date}</span> <span class="meta-divider">|</span> <span class="article-reading-time">${readingMinutes(data.body)} min read</span></p>
     ${hasCover ? `<div id="article-hero-img">
       <figure>
-        <img src="${escapeHtml(data.image)}" alt="${escapeHtml(data.title)}" fetchpriority="high" />
+        <img src="${escapeHtml(cappedSrc(data.image))}" alt="${escapeHtml(data.title)}" fetchpriority="high" />
         ${data.image_caption ? `<figcaption>${escapeHtml(data.image_caption)}</figcaption>` : ''}
       </figure>
     </div>` : ''}
     <div id="article-body" data-section="${escapeHtml(section)}">
-      ${addCaptions(marked.parse(data.body || '')).replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"')}
+      ${resizeBodyImages(addCaptions(marked.parse(data.body || '')).replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"'))}
     </div>
     ${articleExtras(data, section, slug)}`;
 

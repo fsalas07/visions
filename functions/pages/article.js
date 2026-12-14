@@ -6,7 +6,7 @@
 // render was unavailable (API down), so its template must stay in sync.
 import { marked } from '../_lib/marked.esm.js';
 import { SITE_NAME, API_URL, escapeHtml, articleUrl, absoluteUrl, withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
-import { sectionLabel, smartQuotes } from '../_lib/render.js';
+import { sectionLabel, smartQuotes, setImageHost, cappedSrc, resizeBodyImages } from '../_lib/render.js';
 
 // Keep existing links to articles that moved from Off-Campus to News.
 const MOVED_TO_NEWS = new Set([
@@ -154,8 +154,9 @@ export async function onRequestGet({ request, next }) {
   `;
 
   // Same structure as the template in renderArticlePage() (js/main.js).
-  const bodyHtml = keepAllowedScripts(addCaptions(marked.parse(a.body || '')))
-    .replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"');
+  setImageHost(url.hostname);
+  const bodyHtml = resizeBodyImages(keepAllowedScripts(addCaptions(marked.parse(a.body || '')))
+    .replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"'));
   const date = new Date(a.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
   const summary = a.summary?.trim();
   const showDeck = summary && (image || !a.body?.trimStart().startsWith(summary));
@@ -166,7 +167,7 @@ export async function onRequestGet({ request, next }) {
     <p class="author-meta"><span class="article-author">By <a href="/pages/author?name=${encodeURIComponent(a.author)}">${escapeHtml(a.author)}</a></span> <span class="meta-divider">|</span> <span class="article-date">${date}</span> <span class="meta-divider">|</span> <span class="article-reading-time">${readingMinutes(a.body)} min read</span></p>
     ${a.image?.trim() ? `<div id="article-hero-img">
       <figure>
-        <img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.title)}" fetchpriority="high" />
+        <img src="${escapeHtml(cappedSrc(a.image))}" alt="${escapeHtml(a.title)}" fetchpriority="high" />
         ${a.image_caption ? `<figcaption>${escapeHtml(a.image_caption)}</figcaption>` : ''}
       </figure>
     </div>` : ''}

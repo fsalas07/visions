@@ -46,12 +46,57 @@ export function timeAgo(dateStr) {
   return date.toLocaleDateString('en-US', options);
 }
 
-function storyImage(a, url, lazy, priority) {
+// Responsive images (mirrors js/main.js): /cdn-cgi/image only exists on the
+// live domain, so each request says which host it is for before rendering.
+// Rendering is synchronous, so the setting can't leak between requests.
+let resizeImages = false;
+export function setImageHost(hostname) {
+  resizeImages = /^(www\.)?thepanthervision\.com$/.test(hostname);
+}
+const IMAGE_WIDTHS = [480, 800, 1200, 1600];
+// Widest each slot gets on desktop (measured); phones show photos full width.
+export const IMAGE_SIZES = {
+  card: '(max-width: 767px) calc(100vw - 30px), 340px',
+  medium: '(max-width: 767px) calc(100vw - 30px), 490px',
+  lead: '(max-width: 767px) calc(100vw - 30px), 780px'
+};
+
+// The site's own photo path, URL-encoded for /cdn-cgi/image, or '' when the
+// photo can't be resized here.
+function resizablePath(src) {
+  const path = String(src || '').trim();
+  if (!resizeImages || !/^\/assets\/images\/[^?#]+\.(jpe?g|png|webp|avif)$/i.test(path)) return '';
+  try { return encodeURI(decodeURI(path)).replace(/,/g, '%2C'); } catch { return ''; }
+}
+
+// Story photos: their CSS width is fixed (width: 100%), so the browser can
+// pick a copy from srcset.
+export function responsiveAttrs(src, sizes) {
+  const url = resizablePath(src);
+  if (!url) return '';
+  const srcset = IMAGE_WIDTHS.map(w => `/cdn-cgi/image/width=${w},fit=scale-down,format=auto,onerror=redirect${url} ${w}w`).join(', ');
+  return ` srcset="${escapeHtml(srcset)}" sizes="${sizes}"`;
+}
+
+// Article photos (hero and body) display at their own size, up to the column
+// width. A srcset would change that size for photos narrower than the column,
+// so they get one copy capped at 1440px (2x the column) instead.
+export function cappedSrc(src) {
+  const url = resizablePath(src);
+  return url ? `/cdn-cgi/image/width=1440,fit=scale-down,format=auto,onerror=redirect${url}` : src;
+}
+
+export function resizeBodyImages(html) {
+  return html.replace(/(<img\b[^>]*?\ssrc=")([^"]*)"/gi, (m, before, src) =>
+    `${before}${escapeHtml(cappedSrc(src.replace(/&amp;/g, '&')))}"`);
+}
+
+function storyImage(a, url, lazy, priority, sizes = IMAGE_SIZES.card) {
   const source = a.image?.trim();
   if (!source) return '';
   const loading = lazy ? ' loading="lazy" decoding="async"' : '';
   const fetchPriority = priority ? ' fetchpriority="high"' : lazy ? ' fetchpriority="low"' : '';
-  return `<a href="${escapeHtml(url)}" class="story-thumb"><img src="${escapeHtml(source)}" alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
+  return `<a href="${escapeHtml(url)}" class="story-thumb"><img src="${escapeHtml(source)}"${responsiveAttrs(source, sizes)} alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
 }
 
 function storyByline(a, withTime) {
@@ -74,7 +119,7 @@ export function storyRow(a, url, section, { kicker = true } = {}) {
 
 export function aboveStory(a, { size, image, imageFirst = false, abstract, kicker, heading = 'h3', lazy = false, priority = false }) {
   const kick = kicker ? ` <span class="meta-divider">|</span> <span class="section-tag">${sectionLabel(a.section)}</span>` : '';
-  const img = image ? storyImage(a, a.url, lazy, priority) : '';
+  const img = image ? storyImage(a, a.url, lazy, priority, IMAGE_SIZES[{ lg: 'lead', md: 'medium' }[size] || 'card']) : '';
   const dek = a.summary && (abstract || image)
     ? `<p class="story-abstract${abstract ? '' : ' story-abstract-without-photo'}">${escapeHtml(a.summary)}</p>`
     : '';

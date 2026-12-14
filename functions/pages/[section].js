@@ -6,7 +6,7 @@
 // (about, staff, /pages/news.html redirects, ...) is passed through untouched.
 import { withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
 import { fetchSectionList } from '../_lib/api.js';
-import { EDITORIAL_SECTIONS, renderSectionFront, smartQuotes } from '../_lib/render.js';
+import { EDITORIAL_SECTIONS, renderSectionFront, smartQuotes, setImageHost } from '../_lib/render.js';
 
 const passThrough = res => withSecurityHeaders(new Response(res.body, res));
 
@@ -29,6 +29,7 @@ export async function onRequestGet({ request, next, params, waitUntil }) {
   // streams through: #section-main comes before every container filled here.
   let front;
   const render = layout => {
+    setImageHost(new URL(request.url).hostname);
     front = renderSectionFront({
       section, layout, requestedPage,
       articles: withQuotes(own),
