@@ -1,0 +1,21 @@
+name: Validate stories and links
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 12 * * *'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/scripts/build.mjs
+      - run: node --check js/main.js
+      - run: python3 .github/scripts/links.py

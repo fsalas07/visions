@@ -10,15 +10,15 @@ import { EDITORIAL_SECTIONS, renderSectionFront, tickerData, smartQuotes, setIma
 
 const passThrough = res => withSecurityHeaders(new Response(res.body, res));
 
-export async function onRequestGet({ request, next, params, waitUntil }) {
+export async function onRequestGet({ request, next, params, waitUntil, env }) {
   const section = params.section;
   if (!EDITORIAL_SECTIONS.includes(section)) return passThrough(await next());
 
   const others = EDITORIAL_SECTIONS.filter(name => name !== section);
   const [page, own, ...otherLists] = await Promise.all([
     fetchStaticPage(request, next),
-    fetchSectionList(section, waitUntil),
-    ...others.map(name => fetchSectionList(name, waitUntil))
+    fetchSectionList(section, waitUntil, env),
+    ...others.map(name => fetchSectionList(name, waitUntil, env))
   ]);
   if (!page.ok || !own) return passThrough(page);
 

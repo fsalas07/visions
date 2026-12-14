@@ -14,6 +14,11 @@ for (const section of SECTIONS) {
     if (!story?.title || !Number.isFinite(Date.parse(story.date))) throw Error(`Check title and date in ${dir}/${file}`);
     return story;
   }).sort(byDateDesc);
+  if (section === 'news') {
+    const ticker = stories.slice(0, 10).map(({ title, date, slug, tags, homepage_priority }) =>
+      ({ title, date, slug, tags, homepage_priority }));
+    writeFileSync(`${out}/ticker.json`, JSON.stringify(ticker));
+  }
   count += stories.length;
   writeFileSync(`${out}/${section}.json`, JSON.stringify(stories));
   writeFileSync(`${out}/${section}-list.json`, JSON.stringify(stories.map(({ body, ...fields }) => fields)));

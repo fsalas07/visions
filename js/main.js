@@ -92,9 +92,19 @@ async function loadSection(section, { list = false } = {}) {
   if (cached) return cached;
 
   try {
-    const res = await fetch(`${WORKER_URL}?section=${encodeURIComponent(section)}${list ? '&fields=list' : ''}`);
-    if (!res.ok) return null;
-    const articles = await res.json();
+    let articles;
+    if (ALL_SECTIONS.includes(section)) {
+      try {
+        const res = await fetch(`/published/${section}${list ? '-list' : ''}.json`, { signal: AbortSignal.timeout(5000) });
+        if (res.ok) articles = await res.json();
+      } catch { /* Older deployments only have the Worker. */ }
+    }
+    if (!Array.isArray(articles)) {
+      const res = await fetch(`${WORKER_URL}?section=${encodeURIComponent(section)}${list ? '&fields=list' : ''}`,
+        { signal: AbortSignal.timeout(6000) });
+      if (!res.ok) return null;
+      articles = await res.json();
+    }
     if (!Array.isArray(articles)) return null;
     articles.forEach(a => { a.title = smartQuotes(a.title); });
     writeCache(cacheKey, articles);
@@ -194,9 +204,11 @@ async function initTicker() {
     if (embedded) {
       articles = JSON.parse(embedded.textContent);
     } else {
-      const res = await fetch(`${WORKER_URL}?section=news&fields=list&limit=10`, { signal: AbortSignal.timeout(5000) });
-      if (!res.ok) throw new Error();
-      articles = await res.json();
+      try {
+        const res = await fetch('/published/ticker.json', { signal: AbortSignal.timeout(3000) });
+        if (res.ok) articles = await res.json();
+      } catch { /* Try the listing below. */ }
+      if (!Array.isArray(articles)) articles = (await loadSection('news', { list: true }))?.slice(0, 10);
     }
   } catch {
     bar.remove();
@@ -387,43 +399,58 @@ async function renderSearchPage() {
   if (!resultsEl) return;
 
   const params = new URLSearchParams(window.location.search);
-  const query = params.get('q') || '';
-
-  const headingEl = document.getElementById('search-query-display');
-  const emptyEl = document.getElementById('search-empty');
+  const query = (params.get('q') || '').trim();
+  const heading = document.getElementById('search-query-display');
+  const year = document.getElementById('archive-year');
+  const term = document.getElementById('archive-term');
   document.querySelectorAll('input[name=q]').forEach(input => { input.value = query; });
-
-  const quoted = `“${query}”`;
-  if (headingEl) headingEl.textContent = query ? `Searching for ${quoted}…` : 'Search';
-
-  if (!query) {
-    if (emptyEl) {
-      const textEl = document.getElementById('search-empty-text');
-      if (textEl) textEl.textContent = 'Enter a headline, topic, or name to find stories.';
-      emptyEl.style.display = 'flex';
-    }
-    return;
-  }
-
-  // The first search of a visit loads every section, which takes a moment.
   resultsEl.innerHTML = '<p class="page-status" role="status">Searching every section…</p>';
   const all = await fetchAllArticlesFlat();
-  const results = searchArticles(all, query);
-  if (headingEl) headingEl.textContent = `${results.length} result${results.length === 1 ? '' : 's'} for ${quoted}`;
-
-  if (!results.length) {
-    if (emptyEl) {
-      const textEl = document.getElementById('search-empty-text');
-      if (textEl) textEl.textContent = `No stories match ${quoted}. Try a different search term.`;
-      emptyEl.style.display = 'flex';
-    }
-    resultsEl.innerHTML = '';
+  if (!all.length) {
+    resultsEl.textContent = 'The archive is temporarily unavailable. Please try again shortly.';
     return;
   }
 
-  if (emptyEl) emptyEl.style.display = 'none';
-
-  resultsEl.innerHTML = results.map(a => storyRow(a, a.url, a.section)).join('');
+  // Group by publication date in Paterson, independent of the reader’s time zone.
+  const format = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', year: 'numeric' });
+  const dates = new Map();
+  for (const a of all) {
+    if (!Number.isFinite(Date.parse(a.date))) continue;
+    const [month, y] = format.format(new Date(a.date)).split('/');
+    dates.set(a, { year: y, term: month <= 5 ? 'Spring' : month <= 8 ? 'Summer' : 'Fall' });
+  }
+  const years = [...new Set([...dates.values()].map(d => d.year))].sort().reverse();
+  for (const y of years) year.add(new Option(y, y));
+  if (years.includes(params.get('year'))) year.value = params.get('year');
+  term.value = params.get('term') || '';
+  if (!term.value) term.value = '';
+  const period = [term.value, year.value].filter(Boolean).join(' ');
+  const filtered = all.filter(a => (!year.value || dates.get(a)?.year === year.value)
+    && (!term.value || dates.get(a)?.term === term.value));
+  const results = query ? searchArticles(filtered, query)
+    : filtered.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  heading.textContent = query ? `Search results for “${query}”` : 'Story Archive';
+  document.title = `${heading.textContent} | The Panther Vision`;
+  const count = document.createElement('p');
+  count.className = 'archive-count';
+  count.textContent = `${results.length} ${results.length === 1 ? 'story' : 'stories'}${period ? ' · ' + period : ''}`;
+  if (!results.length) count.textContent += ' · Try another term or clear the filters.';
+  resultsEl.replaceChildren(count);
+  const more = document.createElement('button');
+  more.className = 'archive-more';
+  more.textContent = 'Show more stories';
+  resultsEl.after(more);
+  let shown = 0;
+  function showBatch() {
+    const batch = results.slice(shown, shown + 20);
+    const previous = resultsEl.lastElementChild;
+    resultsEl.insertAdjacentHTML('beforeend', batch.map(a => storyRow(a, a.url, a.section)).join(''));
+    if (shown) previous.nextElementSibling?.querySelector('h2 a')?.focus();
+    shown += batch.length;
+    more.hidden = shown >= results.length;
+  }
+  more.addEventListener('click', showBatch);
+  showBatch();
 }
 
 // ── AUTHOR AND TAG PAGES ──
@@ -879,11 +906,14 @@ async function renderArticlePage() {
   try {
     if (!section || !slug) { showArticleNotFound(el); return; }
 
-    const res = await fetch(`${WORKER_URL}?section=${encodeURIComponent(section)}&slug=${encodeURIComponent(slug)}`);
-    if (res.status === 404) { showArticleNotFound(el); return; }
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!data || !data.title) return;
+    if (!ALL_SECTIONS.includes(section)) { showArticleNotFound(el); return; }
+    const stories = await loadSection(section);
+    if (!stories) {
+      el.innerHTML = '<p role="status">This story is temporarily unavailable. Please try again shortly.</p>';
+      return;
+    }
+    const data = stories.find(a => a.slug === slug);
+    if (!data?.title) { showArticleNotFound(el); return; }
     await loadMarked();
     data.title = smartQuotes(data.title);
 

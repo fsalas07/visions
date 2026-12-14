@@ -4,6 +4,7 @@
 // js/main.js to leave the story alone (no second fetch, no re-render) and only
 // fill "More from". js/main.js builds the article itself only when this
 // render was unavailable (API down), so its template must stay in sync.
+import { publishedSection } from '../_lib/api.js';
 import { marked } from '../_lib/marked.esm.js';
 import { SITE_NAME, API_URL, escapeHtml, articleUrl, absoluteUrl, withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
 import { sectionLabel, smartQuotes, setImageHost, cappedSrc, resizeBodyImages } from '../_lib/render.js';
@@ -96,7 +97,7 @@ function notFound(page) {
   return withSecurityHeaders(response);
 }
 
-export async function onRequestGet({ request, next }) {
+export async function onRequestGet({ request, next, env }) {
   const url = new URL(request.url);
   const section = url.searchParams.get('section');
   const slug = url.searchParams.get('slug');
@@ -115,14 +116,18 @@ export async function onRequestGet({ request, next }) {
 
   let a;
   try {
-    const res = await fetch(`${API_URL}?section=${encodeURIComponent(section)}&slug=${encodeURIComponent(slug)}`);
-    if (res.status === 404) return notFound(page);
-    if (!res.ok) return page;
-    a = await res.json();
-  } catch {
-    return page;
+    const res = await fetch(`${API_URL}?section=${encodeURIComponent(section)}&slug=${encodeURIComponent(slug)}`,
+      { signal: AbortSignal.timeout(3000) });
+    // Never bring a withdrawn article back from a previous deployment.
+    if (res.status === 404 || res.status === 400) return notFound(page);
+    if (res.ok) a = await res.json();
+  } catch { /* Try the published copy below. */ }
+  if (!a?.title) {
+    const stories = await publishedSection(env, section);
+    if (!stories) return page;
+    a = stories.find(story => story.slug === slug);
+    if (!a) return notFound(page);
   }
-  if (!a || !a.title) return page;
   a.title = smartQuotes(a.title);
 
   const canonical = articleUrl(section, slug);

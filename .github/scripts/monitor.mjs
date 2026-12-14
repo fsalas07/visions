@@ -7,7 +7,7 @@ async function check(path, pattern) {
       const res = await fetch(origin + path, { signal: AbortSignal.timeout(15000) });
       const html = await res.text();
       if (res.ok && pattern.test(html)) return html;
-      problem = `${path} returned ${res.status} or missing content`;
+      problem = `${path} returned ${res.status} without expected content (${html.length} characters, ${res.url})`;
     } catch (error) { problem = `${path} ${error.message}`; }
     if (round < 2) await new Promise(resolve => setTimeout(resolve, 5000));
   }

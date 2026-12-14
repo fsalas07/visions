@@ -9,10 +9,10 @@ import { EDITORIAL_SECTIONS, renderHome, tickerData, smartQuotes, setImageHost }
 
 const SMALL_STRIPS = ['sports-strip', 'features-strip', 'arts-strip', 'off-campus-strip'];
 
-export async function onRequestGet({ request, next, waitUntil }) {
+export async function onRequestGet({ request, next, waitUntil, env }) {
   const [page, lists] = await Promise.all([
     fetchStaticPage(request, next),
-    Promise.all(EDITORIAL_SECTIONS.map(section => fetchSectionList(section, waitUntil)))
+    Promise.all(EDITORIAL_SECTIONS.map(section => fetchSectionList(section, waitUntil, env)))
   ]);
   if (!page.ok || lists.some(list => !list)) return withSecurityHeaders(new Response(page.body, page));
 

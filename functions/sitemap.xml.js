@@ -32,11 +32,11 @@ const SECTIONS = [
 // The finished XML is kept in the edge cache for its max-age, so crawlers and
 // feed readers polling it don't each trigger a rebuild. A build with a
 // section missing (API error) is served but not cached.
-export async function onRequest({ request, waitUntil }) {
+export async function onRequest({ request, waitUntil, env }) {
   const cache = caches.default;
   const cached = await cache.match(request);
   if (cached) return cached;
-  const lists = await Promise.all(SECTIONS.map(section => fetchSectionList(section, waitUntil)));
+  const lists = await Promise.all(SECTIONS.map(section => fetchSectionList(section, waitUntil, env)));
   const articles = lists.flatMap(list => list || []);
 
   const urls = [

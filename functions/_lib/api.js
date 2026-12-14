@@ -1,23 +1,26 @@
-// Section listings from the article API, for the Pages Functions.
-//
-// Uses ?fields=list (no article bodies): every caller here only needs titles,
-// summaries, dates, images and links. An API that predates fields=list just
-// sends the bodies too, which still works.
-//
-// Each listing is kept in Cloudflare's edge cache (Cache API) for 60 seconds,
-// so the homepage, every section front, the feed and the sitemap together
-// cost at most one API call per section per minute in each data center. The
-// cached copy is JSON, never rewritten HTML, so a site deploy (new ?v=
-// numbers) shows up on the next request.
-import { API_URL } from './site.js';
+// Prefer listings built from this exact deployment. The Worker remains a
+// second source for older deployments and missing assets.
+import { API_URL, SITE_URL } from './site.js';
+
+export async function publishedSection(env, section, list = false) {
+  if (!env?.ASSETS || !/^[a-z-]+$/.test(section)) return null;
+  try {
+    const path = `/published/${section}${list ? '-list' : ''}.json`;
+    const res = await env.ASSETS.fetch(SITE_URL + path);
+    if (!res.ok) return null;
+    const articles = await res.json();
+    return Array.isArray(articles) ? articles : null;
+  } catch {
+    return null;
+  }
+}
 
 const LIST_TTL_SECONDS = 60;
-// A cold listing takes up to ~1.5 s (GitHub). Past this, give up: the page
-// goes out unrendered and the browser loads the stories itself.
 const FETCH_TIMEOUT_MS = 3000;
 
-// Resolves to the section's articles, or null if the API failed or timed out.
-export async function fetchSectionList(section, waitUntil) {
+export async function fetchSectionList(section, waitUntil, env) {
+  const published = await publishedSection(env, section, true);
+  if (published) return published;
   const url = `${API_URL}?section=${encodeURIComponent(section)}&fields=list`;
   const key = new Request(url);
   const cache = caches.default;

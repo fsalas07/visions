@@ -2453,6 +2453,46 @@ a:hover h1, a:hover h2, a:hover h3, a:hover h4 {
     cursor: pointer;
 }
 
+.archive-filters {
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    align-items: end;
+    margin-top: 16px;
+}
+
+.archive-filters select {
+    display: block;
+    margin-top: 6px;
+    padding: 8px;
+    font: 16px var(--font-sans);
+    color: var(--color-text);
+    background: white;
+    border: 1px solid var(--color-border-gray);
+}
+
+.archive-filters a {
+    padding: 12px 0;
+    color: var(--color-accent);
+    text-decoration: underline;
+}
+
+.archive-count {
+    padding-block: 12px;
+    border-block: 1px solid var(--color-border-dark);
+    font-weight: 600;
+}
+
+.archive-more {
+    display: block;
+    margin: 22px auto;
+    padding: 12px 22px;
+    background: white;
+    border: 1px solid currentColor;
+    color: var(--color-accent);
+    cursor: pointer;
+    font: 600 16px var(--font-sans);
+}
+
 /* Articles and newspaper information */
 #article-headline {
     font-size: clamp(30px, 3.3vw, 44px);
