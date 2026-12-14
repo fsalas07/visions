@@ -1,3 +1,4 @@
+import { post, inbox, acknowledge } from './announcements.js';
 import { notify, reminders, deliver, invitation, mailEnabled } from './mail.js';
 const roles = ['Administrator','Advisor','Editor-in-Chief','Managing Editor','Section Editor','Writer','Photographer','Contributor'];
 const desks = ['news','sports','features','opinion','arts-culture','off-campus','multimedia','data','campus-announcements'];
@@ -62,7 +63,7 @@ async function api(req,env){
   if(action==='dashboard'){
     const stories=await rows('SELECT id,title,desk,writer,editor,stage,due,term,version,modified,link FROM stories WHERE ? OR writer=? OR (? AND desk=?) ORDER BY modified DESC,id DESC',+senior(me),me.id,+editor(me),me.desk);
     const notices=await rows('SELECT * FROM notices ORDER BY id DESC LIMIT 12');
-    return {me,team,stories,notices,roles,desks,mail:mailEnabled(env)};
+    return {me,team,stories,notices,announcements:await inbox(db,me.id,editor(me)),roles,desks,mail:mailEnabled(env)};
   }
   if(['staff','reset'].includes(action)){
     check(admin(me) && id!==me.id);
@@ -96,7 +97,26 @@ async function api(req,env){
   }
   if(action==='notice'){
     check(editor(me));
-    await q('INSERT INTO notices(author,message,created) VALUES(?,?,?)',me.id,field(b.message,600),now()).run();
+    const audience=field(b.audience);
+    const selected=Array.isArray(b.people)?b.people.map(Number):[];
+    const targets=team.filter(u=>u.active && u.id!==me.id && (
+      audience==='all' || (audience==='editors' && editor(u)) ||
+      (audience==='individual' && selected.includes(u.id)) ||
+      (desks.includes(audience) && u.desk===audience)));
+    check(targets.length,'Choose at least one other active staff member.',400);
+    check(!b.emailStaff||mailEnabled(env),'Email is unavailable. Choose in-app only.',409);
+    await post(db,me.id,field(b.message,2000),audience,targets.map(u=>u.id),b.ack===true,b.emailStaff===true);
+    return {};
+  }
+  if(action==='acknowledge'){
+    const result=await acknowledge(db,field(b.noticeId),me.id);
+    check(result.meta.changes);
+    return {};
+  }
+  if(action==='closeNotice'){
+    check(editor(me));
+    const result=await q('UPDATE announcements SET closed=unixepoch() WHERE id=? AND author=? AND closed IS NULL',field(b.noticeId),me.id).run();
+    check(result.meta.changes);
     return {};
   }
   const s=id?await q('SELECT * FROM stories WHERE id=?',id).first():null;

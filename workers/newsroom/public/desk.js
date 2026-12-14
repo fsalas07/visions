@@ -51,7 +51,7 @@ function login(){
   <hr><p class="muted">Need an invitation or a replacement key? Ask your advisor or editor-in-chief.</p>${link('Read The Panther Vision','/')}</section>`;
 }
 function showCode(code,first=false,uncertain=false){
-  popup(first?'Save your personal access key':'Invitation key',`<p>${first?'Your invitation has been used. Save this key in your password manager to sign in again.':uncertain?'Microsoft did not confirm acceptance. Check with the recipient before privately sharing this same key. It expires in 48 hours.':'Share this one-time key privately with the staff member, along with their email and this site address. It expires in 48 hours. No email was sent.'}</p><label>${esc(location.origin)}<input id="key" readonly value="${esc(code)}"></label>${btn('Copy key','copyKey','','')}`);
+  popup(first?'Save your personal access key':'Invitation key',`<p>${first?'Your invitation has been used. Save this key in your password manager to sign in again.':uncertain?'Resend did not confirm acceptance. Check with the recipient before privately sharing this same key. It expires in 48 hours.':'Share this one-time key privately with the staff member, along with their email and this site address. It expires in 48 hours. No email was sent.'}</p><label>${esc(location.origin)}<input id="key" readonly value="${esc(code)}"></label>${btn('Copy key','copyKey','','')}`);
 }
 function card(s){
   return `<div class="item"><div class="row">${tag(s)}<small>${esc(s.desk)}</small></div>
@@ -70,7 +70,7 @@ function directory(){
 async function dashboard(){
   data=await api('dashboard');me=data.me;current=null;
   const edit=level(me)<4;
-  const pages=['My desk','Stories','Calendar','Staff','Portfolio'];
+  const pages=['My desk','Stories','Calendar','Staff','Portfolio','Announcements'];
   $('user').innerHTML=`${name(me.id)} · ${esc(me.role)} ${btn('Sign out','logout')}`;
   $('nav').innerHTML=pages.map((v,i)=>btn(v,'view',i,v===view?'active':'')).join('')+link('Newspaper Builder','/admin/edition')+(edit?link('Decap CMS','/admin/'):'');
   const all=data.stories;
@@ -80,15 +80,15 @@ async function dashboard(){
   let html=`<div class="tools"><div><small>${esc(me.desk)} · ${today()}</small><h1>${view}</h1></div><div class="row">
   ${view==='Staff'&&level(me)<2?btn('Invite staff','staff','',''):''}
   ${btn('Pitch a story','pitch')}${edit?btn('Assign story','assign','',''):''}</div></div>`;
-  if(view==='Staff')html+=directory();
+  if(view==='Announcements')html+='<section><div class="tools"><h2>Staff updates</h2>'+ (edit?btn('New announcement','compose','',''):'') +btn('Refresh','back')+'</div>'+noticeList()+'</section>';
+  else if(view==='Staff')html+=directory();
   else {
     html+=select('Semester','termFilter',[['','All semesters'],...new Set(all.map(s=>s.term))],term);
     if(view==='My desk'){
       html+='<div class="stats">'+[['In progress',mine.filter(editing)],['To review',review],['Overdue',stories.filter(late)],['Published',stories.filter(s=>s.stage==='Published')]].map(([label,items])=>'<div><b>'+items.length+'</b>'+label+'</div>').join('')+'</div>';
       html+=`<div class="grid spread"><div>${edit?'<section><h2>Review queue</h2>'+list(review)+'</section>':''}
         <section><h2>My assignments</h2>${list(mine.filter(s=>!['Published','Declined'].includes(s.stage)).sort((a,b)=>a.due.localeCompare(b.due)))}</section></div>
-        <aside><section><h2>Announcements</h2>${edit?form('notice',area('Message to all staff','message','',2,600)+submit('Post announcement')):''}
-        ${data.notices.map(n=>`<div class="item note">${esc(n.message)}<br><time>${name(n.author)} · ${time(n.created)}</time></div>`).join('')||'<p>No announcements yet.</p>'}</section>
+        <aside><section><h2>Announcements</h2><div class="row">${edit?btn('New announcement','compose','',''):''}${btn('View all','announcements')}</div>${noticeList(true)}</section>
         <section><h3>Reminders</h3>${data.mail?'Email notifications are enabled. Deadline reminders run daily.':'Email delivery is off. Check your desk for deadlines and review requests.'}</section></aside></div>`;
     }else if(view==='Calendar'){
       html+='<section><div class="tools"><h2>Coverage deadlines</h2>'+link('Campus events','/pages/events')+'</div>'+list(stories.filter(s=>s.due&&!['Published','Declined'].includes(s.stage)).sort((a,b)=>a.due.localeCompare(b.due)))+'</section>';
@@ -171,6 +171,13 @@ document.onclick=async e=>{
   if(!button)return;
   const {cmd,id}=button.dataset;
   try{
+    if(cmd==='compose')return composeNotice();
+    if(cmd==='announcements'){view='Announcements';return await dashboard()}
+    if(cmd==='acknowledge'||cmd==='closeNotice'){
+      if(cmd==='closeNotice'&&!confirm('Close this announcement and stop outstanding reminders?'))return;
+      await api(cmd,{noticeId:id});
+      return await dashboard();
+    }
     if(cmd==='close')return close();
     if(cmd==='copyKey'||cmd==='copyBody'){
       await navigator.clipboard.writeText(cmd==='copyKey'?$('key').value:current.story.body);feedback('Copied');return;
@@ -181,7 +188,7 @@ document.onclick=async e=>{
       if(!confirm('Invalidate the current key and all signed-in sessions?'))return;
       const sendEmail=data.mail && confirm('Send the replacement key to '+person(+id).email+'? Cancel to generate a private key only.');
       const result=await api('reset',{id,sendEmail});
-      if(result.accepted){close();feedback('Microsoft accepted the invitation for delivery.');return}
+      if(result.accepted){close();feedback('Resend accepted the invitation for delivery.');return}
       return showCode(result.code,false,result.unconfirmed);
     }
     if(cmd==='pitch'||cmd==='assign')return assignment(cmd==='assign',+id);
@@ -201,6 +208,14 @@ document.onsubmit=async e=>{
   const action=manual?'staff':e.submitter?.value||f.dataset.action;
   if((action==='comment'||action==='photo') && dirty){feedback('Save your draft first.');return}
   const body=Object.fromEntries(new FormData(f));
+  if(action==='notice'){
+    body.people=new FormData(f).getAll('people').map(Number);
+    body.ack=!!body.ack;body.emailStaff=!!body.emailStaff;
+    const targets=active().filter(u=>u.id!==me.id&&(body.audience==='all'||(body.audience==='editors'&&level(u)<4)||(body.audience==='individual'&&body.people.includes(u.id))||body.audience===u.desk));
+    if(!targets.length)return feedback('Choose at least one active recipient besides yourself.');
+    if(!confirm((body.emailStaff?'Post and email':'Post in the newsroom for')+' '+targets.length+' staff member(s)?'))return;
+    view='Announcements';
+  }
   if(f.dataset.id!==undefined)body.id=+f.dataset.id;
   else if(current)body.id=current.story.id;
   if(current)body.version=current.story.version;
@@ -218,7 +233,7 @@ document.onsubmit=async e=>{
     dirty=false;close();
     if(result.id)await openStory(result.id);
     else await dashboard();
-    if(result.accepted)feedback('Microsoft accepted the invitation for delivery.');
+    if(result.accepted)feedback('Resend accepted the invitation for delivery.');
     else if(result.code||result.personal)showCode(result.code||result.personal,!!result.personal,result.unconfirmed);
     else if(action!=='login')feedback('Saved');
   }catch(err){feedback(err.message)}
@@ -259,4 +274,45 @@ function decap(s,photo){
   const fragment=base+'?'+params.toString().replaceAll('+','%20');
   if(fragment.length>60000 || /<\/?[a-z]|javascript:|data:/i.test(s.body))return link('Open Decap',base);
   return link('Fill in Decap',fragment)+'<p class="muted">Sign in to Decap first. This puts the approved text in the new tab’s address fragment and browser history. Upload the photo separately.</p>';
+}
+
+function composeNotice(){
+  const choices=[['all','All staff'],['editors','Editors and administrators'],['individual','Choose people'],...data.desks];
+  const options=active().filter(u=>u.id!==me.id).map(u=>`<label class="choice"><input type="checkbox" name="people" value="${u.id}">${name(u.id)} · ${esc(u.role)}</label>`).join('');
+  popup('New announcement',form('notice',
+    select('Audience','audience',choices,'all')+
+    '<div id="recipients" hidden>'+options+'</div>'+
+    area('Message','message','',6,2000)+
+    '<p>Posts appear in the newsroom for the selected staff. You can track responses from Announcements.</p>'+
+    '<label class="choice"><input name="ack" type="checkbox" checked>Require acknowledgment</label>'+
+    '<label class="choice"><input name="emailStaff" type="checkbox" '+(data.mail?'checked':'disabled')+'>Email each recipient</label>'+
+    '<p class="muted">'+(data.mail?'If both boxes are checked, staff who have not acknowledged will get reminders after 24 and 72 hours.':'Mail is off. This post will appear in the newsroom only.')+'</p>'+
+    submit('Post announcement')));
+  const menu=modal.querySelector('[name=audience]');
+  menu.onchange=()=>{$('recipients').hidden=menu.value!=='individual'};
+  modal.querySelector('textarea').required=true;
+}
+function noticeList(short=false){
+  const pending=n=>n.recipient&&n.requires_ack&&!n.acknowledged&&!n.closed;
+  const items=data.announcements.slice().sort((a,b)=>Number(Boolean(pending(b)))-Number(Boolean(pending(a))));
+  const cards=(short?items.slice(0,3):items).map(n=>{
+    const roster=n.tracking;
+    const total=roster?.filter(t=>t.acknowledged).length;
+    const status=n.closed?'Closed':n.acknowledged?'Acknowledged':pending(n)?'Action needed':n.author===me.id?'Posted':'Announcement';
+    const progress=roster&&n.requires_ack?total+' of '+roster.length+' acknowledged':'';
+    const tracking=roster&&!short?`<details><summary>${progress||'Recipients ('+roster.length+')'}</summary>
+      ${roster.map(t=>{
+        const mail=t.sent>0?'Email accepted':t.sent===-3?'Email failed':t.sent===-1?'Email unconfirmed':t.sent===-2?'Skipped':'Email queued';
+        const ack=t.acknowledged?'Acknowledged '+time(t.acknowledged):n.closed?'Closed without response':'Pending';
+        return `<div class="item"><strong>${name(t.person)}</strong> ${person(t.person)?.active?'':'· Inactive'}
+          <div class="muted">${n.requires_ack?ack+' · ':''}${n.emailed?mail+' · Reminders sent '+t.reminders:'In-app only'}</div></div>`;
+      }).join('')}
+      ${n.closed?'':btn('Close announcement','closeNotice',n.id)}</details>`:'';
+    return `<article class="item"><div class="row"><span class="tag">${status}</span><time>${time(n.created)}</time></div>
+      <p><strong>${name(n.author)}</strong> · ${esc(n.audience)}</p><p class="note">${esc(n.message)}</p>
+      ${pending(n)?btn('Acknowledge','acknowledge',n.id,''):''}
+      ${short?esc(progress):tracking}</article>`;
+  }).join('');
+  const old=data.notices.slice(0,short?Math.max(0,3-items.length):12).map(n=>`<div class="item note">${esc(n.message)}<br><time>${name(n.author)} · ${time(n.created)}</time></div>`).join('');
+  return cards+old||'<p class="muted">No announcements yet.</p>';
 }
