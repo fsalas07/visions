@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS photos(
+ story INTEGER PRIMARY KEY REFERENCES stories(id), image BLOB NOT NULL,
+ caption TEXT NOT NULL, credit TEXT NOT NULL
+);

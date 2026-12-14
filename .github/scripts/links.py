@@ -4,6 +4,8 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit, parse_qs, unquote
 import re
 
+redirects = {row[0].strip('/') for line in Path('_redirects').read_text().splitlines()
+             if len(row := line.split()) == 3 and row[1].startswith('https://') and row[2] in ('301', '302')}
 missing = set()
 checked = set()
 
@@ -14,7 +16,7 @@ def check(raw):
     if url.hostname not in ('thepanthervision.com', 'www.thepanthervision.com'):
         return
     path = unquote(url.path.strip('/')) or 'index.html'
-    if path in ('sitemap.xml', 'feed.xml'):
+    if path in redirects or path in ('sitemap.xml', 'feed.xml'):
         return
     if path in ('pages/article', 'pages/article.html'):
         args = parse_qs(url.query)

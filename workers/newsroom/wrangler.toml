@@ -1,0 +1,16 @@
+name = "panther-newsroom"
+main = "index.js"
+compatibility_date = "2026-05-05"
+workers_dev = true
+preview_urls = false
+routes = [{pattern="newsroom.thepanthervision.com",custom_domain=true}]
+[assets]
+directory = "public"
+binding = "ASSETS"
+run_worker_first = true
+[[d1_databases]]
+binding = "DB"
+database_name = "panther-newsroom"
+database_id = "8f69fde4-b12f-4fde-8cc8-5b29d35943c7"
+[triggers]
+crons = ["15 14 * * *"]

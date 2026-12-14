@@ -6,3 +6,6 @@ _reference/
 /published/
 /.wrangler/
 /newsletter-draft/
+
+workers/newsroom/.wrangler/
+workers/newsroom/.dev.vars*
