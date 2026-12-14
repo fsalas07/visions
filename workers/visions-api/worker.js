@@ -390,3 +390,6 @@ export default {
     }
   }
 };
+
+// Also used by the Pages build so the offline copy matches the API.
+export { parseArticleFile, byDateDesc, SECTIONS };

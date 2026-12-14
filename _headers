@@ -33,3 +33,7 @@
   X-Frame-Options: DENY
   Content-Security-Policy: frame-ancestors 'none'
   X-Robots-Tag: noindex
+
+/published/*
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Robots-Tag: noindex
