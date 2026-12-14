@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Edition builder | The Panther Vision</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/css/edition.css?v=1">
+<script type="module" src="/js/edition.js?v=1"></script>
+</head>
+<body>
+<header class="desk"><a href="/"><img src="/assets/images/panther-vision-masthead-clean.svg" alt="The Panther Vision"></a><span>Edition builder</span></header>
+<main id="editor">
+  <form id="settings">
+    <label>Issue date<input type="date" required id="date"></label>
+    <label>Volume<input type="number" min="1" max="9999" required id="volume" value="1"></label>
+    <label>Issue<input type="number" min="1" max="9999" required id="number" value="1"></label>
+    <label>Paper size<select id="paper"><option value="letter">Letter · 8.5 × 11 in</option><option value="tabloid">Tabloid · 11 × 17 in</option></select></label>
+    <button id="build" class="primary" disabled>Build edition →</button>
+  </form>
+  <div class="work">
+    <section>
+      <div class="rubric"><h1>Story library</h1><span id="count"></span></div>
+      <div class="search"><input type="search" id="query" placeholder="Search by headline or author" aria-label="Search stories"><select id="section" aria-label="Section"><option value="">All sections</option></select></div>
+      <div id="library">Loading published articles…</div>
+    </section>
+    <aside>
+      <div class="rubric"><h2>In this issue</h2><button id="clear">Clear</button></div>
+      <p id="total" aria-live="polite"></p>
+      <div id="order"></div>
+      <p class="note" id="saved">Selections stay in this browser. Building an issue does not publish it.</p>
+    </aside>
+  </div>
+</main>
+<div id="notice" role="status"></div>
+<section id="reader" hidden>
+  <div id="tools">
+    <button id="edit">← Edit selection</button>
+    <div class="controls">
+      <button id="prev" aria-label="Previous page">‹</button><span id="position" aria-live="polite"></span><button id="next" aria-label="Next page">›</button>
+      <button id="zoom">Zoom in</button>
+    </div>
+    <button id="download">Save flipbook</button><button class="primary" id="print">Print / Save PDF</button>
+  </div>
+  <div id="viewport"><div id="book"></div></div>
+  <p class="hint">Use the arrows or swipe to turn pages. For print, match the paper size, select 100% scale and turn off browser headers and footers.</p>
+</section>
+</body>
+</html>

@@ -1,10 +1,11 @@
 // Cloudflare Pages builds this copy from the same commit as the site.
 // No access token, network, or third-party dependencies needed.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArticleFile, byDateDesc, SECTIONS } from '../../workers/visions-api/worker.js';
 
 const out = 'published';
 mkdirSync(out, { recursive: true });
+copyFileSync("functions/_lib/marked.esm.js", out + "/marked.esm.js");
 let count = 0;
 for (const section of SECTIONS) {
   const dir = `_articles/${section}`;
