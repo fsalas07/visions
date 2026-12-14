@@ -13,6 +13,7 @@ const select=(label,key,list,value)=>`<label>${label}<select name="${key}">${lis
 const site='https://thepanthervision.com';
 const link=(text,path)=>`<a target="_blank" rel="noopener" href="${site+path}">${text} ↗</a>`;
 let data,me,current,view='My desk',filter='All',term='',dirty=false,timer;
+let viewSeq=0,draftSeq=0,savingDraft=false,submittingDraft=false;
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/New_York'});
 const time=t=>new Date(t*1000).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
 const person=id=>data.team.find(u=>u.id===id);
@@ -36,10 +37,25 @@ function popup(title,content){
 }
 modal.oncancel=e=>{e.preventDefault();close()};
 async function api(action,params={}){
-  const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...params,action})});
-  const result=await res.json();
-  if(res.status===401 && action!=='login'){if(dirty)throw Error('Session expired. Copy your draft before signing in again.');login();throw Error('Sign in again to continue.')}
-  if(!res.ok)throw Error(result.error);
+  let res;
+  try{
+    res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...params,action})});
+  }catch{
+    throw Error('Network error. Your text is still here—copy it or retry when connected.');
+  }
+  const result=await res.json().catch(()=>({}));
+  if(res.status===401 && action!=='login'){
+    if(dirty||['save','submit'].includes(action))throw Error('Session expired. Copy your summary and article text before signing in again.');
+    const hadSession=!!me;
+    login();
+    throw Error(hadSession?'Sign in again to continue.':'Sign in to continue.');
+  }
+  if(!res.ok){
+    if(res.status===409 && ['save','submit'].includes(action)){
+      throw Error(result.error||'This story changed elsewhere. Copy your summary and article text, then reopen the story.');
+    }
+    throw Error(result.error||'Unable to complete this request ('+res.status+'). Copy your text if editing and retry.');
+  }
   return result;
 }
 let resetInfo=null;
@@ -47,7 +63,7 @@ const identity=(email='',readonly=false)=>`<label>Email address<input required n
 const passwordField=(label,newPassword=false,repeat=false)=>`<label>${label}<input type="password" required maxlength="256" name="${repeat?'repeat':'password'}" autocomplete="${newPassword?'new-password':'current-password'}"></label>`;
 const showPasswords='<label class="choice"><input type="checkbox" name="showPasswords">Show password</label>';
 function login(email='',message=''){
-  close();data=me=current=resetInfo=null;dirty=false;view='My desk';term='';filter='All';
+  close();data=me=current=resetInfo=null;dirty=false;savingDraft=false;submittingDraft=false;viewSeq++;draftSeq++;view='My desk';term='';filter='All';
   $('nav').innerHTML=$('user').innerHTML='';
   app.innerHTML=`<section class="login"><p class="kicker">Staff access</p><h1>Sign in to your desk</h1>
   ${message?'<p role="status">'+esc(message)+'</p>':''}
@@ -117,7 +133,10 @@ function directory(){
   return `<section><h2>Staff directory</h2>${data.team.map(tile).join('')}</section>`;
 }
 async function dashboard(){
-  data=await api('dashboard');me=data.me;current=null;
+  const seq=++viewSeq;
+  const nextData=await api('dashboard');
+  if(seq!==viewSeq)return;
+  data=nextData;me=data.me;current=null;
   const edit=level(me)<4;
   const pages=['My desk','Stories','Calendar','Staff','Portfolio','Announcements'];
   $('user').innerHTML=`${name(me.id)} · ${esc(me.role)} ${btn('Change password','changePassword')} ${btn('Sign out','logout')}`;
@@ -172,15 +191,39 @@ function assignment(assign,id){
     area(assign?'Brief or instructions':'Pitch','note')+submit(assign?'Assign story':'Send pitch')));
   modal.querySelector('form').dataset.id=id;
 }
+function historyHtml(history){
+  return '<h2>History</h2>'+history.map(a=>`<div class="item"><strong>${name(a.actor)}</strong> · ${esc(a.action)}<br><time>${time(a.created)}</time>
+    <p class="note">${esc(a.note)}</p>${a.snapshot?'<details><summary>View version</summary><pre>'+esc(JSON.parse(a.snapshot).summary+'\n\n'+JSON.parse(a.snapshot).body)+'</pre></details>':''}</div>`).join('');
+}
+async function refreshHistory(storyId,seq,viewToken,expectedVersion){
+  try{
+    const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'open',id:storyId})});
+    if(!res.ok)return;
+    const refreshed=await res.json().catch(()=>null);
+    if(!refreshed?.story || seq!==draftSeq || viewToken!==viewSeq || current?.story.id!==storyId)return;
+    if(refreshed.story.version!==expectedVersion){
+      if(refreshed.story.version>expectedVersion){
+        feedback('Draft saved, but a newer server version exists. Copy your text and reopen before saving again.');
+      }
+      return;
+    }
+    current.history=refreshed.history;
+    const box=$('story-history');
+    if(box)box.innerHTML=historyHtml(refreshed.history);
+  }catch{}
+}
 async function openStory(id){
-  current=await api('open',{id});
+  const seq=++viewSeq;
+  const next=await api('open',{id});
+  if(seq!==viewSeq)return;
+  current=next;
   const {story:s,history}=current;
   const canReview=manages(me,s)&&s.writer!==me.id;
   const reminder=canReview && editing(s) && person(s.writer)?.email
     ? '<p><a href="mailto:'+encodeURIComponent(person(s.writer).email)+'?subject='+encodeURIComponent('Panther Vision reminder — '+s.title)+'&amp;body='+encodeURIComponent('Hi '+person(s.writer).name+',\n\nA quick reminder that “'+s.title+'” is due '+s.due+'. Please update your draft or leave a note if you need help.\n\n'+site+'/newsroom')+'">Draft email reminder ↗</a></p>' : '';
   const writing=editing(s)&&me.id===s.writer;
   const publishing=level(me)<3&&s.stage==='Approved'&&canReview;
-  app.innerHTML=`<div class="tools">${btn('← Back','back')}${tag(s)}
+  app.innerHTML=`<div class="tools">${btn('← Back','back')}<span id="story-stage">${tag(s)}</span>
   ${manages(me,s)&&!['Published','Approved'].includes(s.stage)?btn('Assign or update','assign',id):''}</div>
   <div class="grid spread"><div><section><small>${esc(s.desk)} · ${esc(s.term)}</small><h1>${esc(s.title)}</h1>
   <p>${name(s.writer)} · Editor ${name(s.editor)} ${s.due?'· Due '+esc(s.due):''}</p>
@@ -199,8 +242,7 @@ async function openStory(id){
     (canReview&&s.stage==='Pitch'?submit('Decline pitch','decline'):'')+
     (canReview&&['Submitted','Approved'].includes(s.stage)?submit('Request changes','revise','alt'):'')+
     (canReview&&s.stage==='Submitted'?submit('Approve','approve'):'')+'</div>')}
-  </section><section><h2>History</h2>${history.map(a=>`<div class="item"><strong>${name(a.actor)}</strong> · ${esc(a.action)}<br><time>${time(a.created)}</time>
-    <p class="note">${esc(a.note)}</p>${a.snapshot?'<details><summary>View version</summary><pre>'+esc(JSON.parse(a.snapshot).summary+'\n\n'+JSON.parse(a.snapshot).body)+'</pre></details>':''}</div>`).join('')}</section></aside></div>`;
+  </section><section id="story-history">${historyHtml(history)}</section></aside></div>`;
   if(current.photo)await loadPhoto(id);
   window.scrollTo(0,0);
 }
@@ -211,9 +253,10 @@ function download(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));
   a.download=s.title.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
 }
-const leave=()=>!dirty||confirm('Discard unsaved draft changes?');
-window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};
-document.oninput=e=>{if(e.target.closest('[data-action="draft"]'))dirty=true};
+const unsaved=()=>dirty||savingDraft||submittingDraft;
+const leave=()=>!unsaved()||confirm(savingDraft||submittingDraft?'A save is still in progress. Leave and discard unsaved draft changes?':'Discard unsaved draft changes?');
+window.onbeforeunload=e=>{if(unsaved()){e.preventDefault();e.returnValue=''}};
+document.oninput=e=>{if(e.target.closest('[data-action="draft"]')&&!submittingDraft)dirty=true};
 document.onchange=e=>{
   if(e.target.name==='showPasswords'){
     for(const box of e.target.form.querySelectorAll('input[name=password],input[name=repeat]'))box.type=e.target.checked?'text':'password';
@@ -225,12 +268,6 @@ document.onclick=async e=>{
   const {cmd,id}=button.dataset;
   try{
     if(cmd==='compose')return composeNotice();
-    if(cmd==='announcements'){view='Announcements';return await dashboard()}
-    if(cmd==='acknowledge'||cmd==='closeNotice'){
-      if(cmd==='closeNotice'&&!confirm('Close this announcement and stop outstanding reminders?'))return;
-      await api(cmd,{noticeId:id});
-      return await dashboard();
-    }
     if(cmd==='close')return close();
     if(cmd==='forgot')return forgot(document.querySelector('[name=email]')?.value);
     if(cmd==='backLogin')return login();
@@ -249,9 +286,22 @@ document.onclick=async e=>{
       const result=await api('reset',{id});
       close();feedback(result.accepted?'Password email accepted for delivery.':'Could not send another link. Wait a minute and try again.');return;
     }
-    if(cmd==='pitch'||cmd==='assign')return assignment(cmd==='assign',+id);
+    if(cmd==='assign'){
+      if(unsaved())return feedback('Save your draft first.');
+      return assignment(true,+id);
+    }
+    if(cmd==='pitch'){
+      if(unsaved())return feedback('Save your draft first.');
+      return assignment(false,+id);
+    }
     if(!leave())return;
     dirty=false;
+    if(cmd==='announcements'){view='Announcements';return await dashboard()}
+    if(cmd==='acknowledge'||cmd==='closeNotice'){
+      if(cmd==='closeNotice'&&!confirm('Close this announcement and stop outstanding reminders?'))return;
+      await api(cmd,{noticeId:id});
+      return await dashboard();
+    }
     if(cmd==='logout'){await api('logout');return login()}
     if(cmd==='open')return await openStory(+id);
     if(cmd==='view'){view=button.textContent;filter='All'}
@@ -263,7 +313,8 @@ document.onsubmit=async e=>{
   e.preventDefault();
   const f=e.target;
   const action=e.submitter?.value||f.dataset.action;
-  if((action==='comment'||action==='photo') && dirty){feedback('Save your draft first.');return}
+  if(['comment','photo','assign','create','notice','decline','revise','approve','published'].includes(action) && unsaved()){feedback('Save your draft first.');return}
+  if(['save','submit'].includes(action) && (savingDraft||submittingDraft))return;
   const body=Object.fromEntries(new FormData(f));
   if(action==='notice'){
     body.people=new FormData(f).getAll('people').map(Number);
@@ -285,23 +336,59 @@ document.onsubmit=async e=>{
   if(action==='approve'&&!confirm('Approve this exact version for publication?'))return;
   const buttons=[...f.querySelectorAll('button')];
   buttons.forEach(b=>b.disabled=true);
+  const summaryEl=action==='save'||action==='submit'?f.querySelector('[name=summary]'):null;
+  const bodyEl=action==='save'||action==='submit'?f.querySelector('[name=body]'):null;
+  const submittedStoryId=body.id,submittedVersion=body.version;
+  const seq=(action==='save'||action==='submit')?++draftSeq:draftSeq;
+  const viewToken=viewSeq;
+  if(action==='save')savingDraft=true;
+  if(action==='submit'){
+    submittingDraft=true;
+    if(summaryEl)summaryEl.disabled=true;
+    if(bodyEl)bodyEl.disabled=true;
+  }
   try{
     if(['login','setPassword','forgot'].includes(action))return await passwordAction(action,body);
     const result=action==='photo'?await uploadPhoto(body):await api(action,body);
+    if(action==='save'){
+      if(seq!==draftSeq || viewToken!==viewSeq || current?.story.id!==submittedStoryId || !f.isConnected)return;
+      const nextVersion=Number.isInteger(result.version)?result.version:(Number(submittedVersion)||0)+1;
+      current.story.version=nextVersion;
+      current.story.summary=body.summary;
+      current.story.body=body.body;
+      current.story.stage='In progress';
+      const stageBox=$('story-stage');
+      if(stageBox)stageBox.innerHTML=tag(current.story);
+      const same=(summaryEl?.value??'')===body.summary && (bodyEl?.value??'')===body.body;
+      dirty=!same;
+      feedback(same?'Saved':'Draft saved; newer edits are still unsaved.');
+      refreshHistory(submittedStoryId,seq,viewToken,nextVersion);
+      return;
+    }
+    if(action==='submit' && (seq!==draftSeq || viewToken!==viewSeq || current?.story.id!==submittedStoryId))return;
     dirty=false;close();
     if(result.id)await openStory(result.id);
     else await dashboard();
     if(result.accepted)feedback('Resend accepted the invitation for delivery.');
     else if(result.accepted===false)feedback('Staff saved. Use Manage to retry the invitation.');
     else if(action!=='login')feedback('Saved');
-  }catch(err){feedback(err.message)}
-  finally{buttons.forEach(b=>b.disabled=false)}
+  }catch(err){
+    if(action==='submit'){
+      if(summaryEl?.isConnected)summaryEl.disabled=false;
+      if(bodyEl?.isConnected)bodyEl.disabled=false;
+    }
+    feedback(err.message);
+  }finally{
+    if(action==='save')savingDraft=false;
+    if(action==='submit')submittingDraft=false;
+    buttons.forEach(b=>b.disabled=false);
+  }
 };
 window.addEventListener('hashchange',()=>{
   if(location.hash.startsWith('#password=') && leave())readLink();
 });
 if(location.hash.startsWith('#password='))readLink();
-else dashboard().catch(e=>{login();if(e.message!=='Sign in to continue.')feedback(e.message)});
+else dashboard().catch(e=>{login();if(!['Sign in to continue.','Sign in again to continue.'].includes(e.message))feedback(e.message)});
 
 
 function photoForm(photo,writing){

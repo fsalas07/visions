@@ -121,7 +121,7 @@ async function api(req,env,ctx){
       q("INSERT INTO activity(story,actor,action,created) SELECT ?,?,'Updated photo',? WHERE changes()=1",id,me.id,now())
     ]);
     check(result[0].meta.changes,'Story updated. Reopen it and retry.',409);
-    return {id};
+    return {id,version:(+b.version||0)+1};
   }
   if(action==='image'){
     check(s);
@@ -157,7 +157,7 @@ async function api(req,env,ctx){
         q('INSERT INTO activity(story,actor,action,note,created) VALUES(last_insert_rowid(),?,?,?,?)',me.id,stage,note,now())
       ]);
       await notify(env,assign?writer:reviewer.id,assign?'You have a new assignment.':'A pitch is waiting for review.');
-      return {id:result[0].meta.last_row_id};
+      return {id:result[0].meta.last_row_id,version:1};
     }
     return update({desk,title,term,writer,editor:reviewer.id,due,stage},writer);
   }
@@ -194,7 +194,7 @@ async function api(req,env,ctx){
     ]);
     check(result[0].meta.changes,'This story changed. Copy your text and reopen before saving.',409);
     if(recipient)await notify(env,recipient,'Story update — '+fields.stage);
-    return {id};
+    return {id,version:(Number(b.version)||0)+1};
   }
 }
 export default {

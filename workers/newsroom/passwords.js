@@ -7,7 +7,7 @@ const random=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 const digest=async value=>hex(await crypto.subtle.digest('SHA-256',encode.encode(value)));
 const stale=()=>failure('This link is invalid, expired or already used. Request a new link.');
 const valid=value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value);
-const base='https://panther-newsroom.fabiansalas1233.workers.dev/';
+const base='https://newsroom.thepanthervision.com/';
 async function keyed(env,value){
   const key=await crypto.subtle.importKey('raw',encode.encode(env.PASSWORD_PEPPER),
     {name:'HMAC',hash:'SHA-256'},false,['sign']);
