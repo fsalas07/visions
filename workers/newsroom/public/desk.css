@@ -31,3 +31,7 @@ details{margin-top:8px}summary{cursor:pointer;color:#97121c}pre{white-space:pre-
 .choice{display:flex;align-items:center;gap:10px;margin:10px 0}
 .choice input{width:18px;height:18px;accent-color:#ac101b}
 #recipients{max-height:180px;overflow:auto}
+button.textBtn,button.textBtn:hover{background:transparent;color:#97121c;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
+.login form{margin-bottom:15px}
+.login button[type=submit]{width:100%}
+.login [role=status]{border-left:3px solid #97121c;padding:8px 12px;background:#faf5ef}

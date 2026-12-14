@@ -22,21 +22,15 @@ async function send(env,to,subject,text,identity){
   if(!(await response.json()).id)throw Error('Missing message ID');
 }
 
-// Never queue an invitation key. On failure let the issuing editor share it privately.
-export async function invitation(env,email,code,requested){
-  if(!requested||!mailEnabled(env))return {code};
-  try{
-    await send(env,email,'Your invitation to The Panther Vision newsroom',[
-      'Welcome to The Panther Vision newsroom.','',
-      'Open '+desk+' and sign in using this email address and the one-time key below.',
-      '',code,'','This key expires in 48 hours. Save the personal key shown after your first sign-in in a password manager.',
-      'Keep both keys private. If you were not expecting this invitation, contact '+reply+'.'
-    ].join('\n'),'invite-'+crypto.randomUUID());
-    return {accepted:true};
-  }catch(error){
-    console.error('Invitation submission could not be confirmed.');
-    return {code,unconfirmed:true};
-  }
+// The only copy of the raw URL travels directly to the recipient.
+export function sendPasswordLink(env,email,url,invite){
+  return send(env,email,invite?'Set up your Panther Vision newsroom account':'Set or reset your Panther Vision newsroom password',[
+    invite?'Welcome to The Panther Vision newsroom.':'A password setup or reset was requested for your newsroom account.',
+    '', 'Open this private link to choose a password.', '', url, '',
+    'This single-use link expires in '+(invite?'48 hours.':'30 minutes.'),
+    'This changes only your newsroom password. Your college email password stays the same.',
+    'If you did not request this, ignore the message. Do not forward the link.'
+  ].join('\n'),'password-'+crypto.randomUUID());
 }
 
 export async function notify(env,person,reason,dedup=crypto.randomUUID()){

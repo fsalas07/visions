@@ -14,3 +14,13 @@ database_name = "panther-newsroom"
 database_id = "8f69fde4-b12f-4fde-8cc8-5b29d35943c7"
 [triggers]
 crons = ["15 14 * * *","5,20,35,50 * * * *"]
+
+[[ratelimits]]
+name = "AUTH_LIMIT"
+namespace_id = "4101"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "RESET_LIMIT"
+namespace_id = "4102"
+simple = { limit = 5, period = 60 }

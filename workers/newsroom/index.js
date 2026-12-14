@@ -1,5 +1,6 @@
+import {authenticate,issueLink} from './passwords.js';
 import { post, inbox, acknowledge } from './announcements.js';
-import { notify, reminders, deliver, invitation, mailEnabled } from './mail.js';
+import { notify, reminders, deliver, mailEnabled } from './mail.js';
 const roles = ['Administrator','Advisor','Editor-in-Chief','Managing Editor','Section Editor','Writer','Photographer','Contributor'];
 const desks = ['news','sports','features','opinion','arts-culture','off-campus','multimedia','data','campus-announcements'];
 const senior = u => roles.slice(0,4).includes(u.role);
@@ -27,7 +28,7 @@ const emailOf = v => {
 };
 const now=()=>Math.floor(Date.now()/1000);
 const cookie=(token,age)=>({'Set-Cookie':'__Host-newsroom='+token+'; Max-Age='+age+'; Secure; HttpOnly; Path=/; SameSite=Strict'});
-async function api(req,env){
+async function api(req,env,ctx){
   const db=env.DB;
   const q=(sql,...params)=>db.prepare(sql).bind(...params);
   const rows=async (...args)=>(await q(...args).all()).results;
@@ -42,18 +43,8 @@ async function api(req,env){
     await q('DELETE FROM sessions WHERE digest=?',digest).run();
     return Response.json({},{headers:cookie('',0)});
   }
-  if(action==='login'){
-    const email=emailOf(b.email);
-    const credential=await hash(field(b.code,128));
-    const user=await q('SELECT * FROM staff WHERE email=? AND credential=? AND active=1 AND (expires IS NULL OR expires>?)',email,credential,now()).first();
-    check(user,'Email or access key is invalid, expired or inactive.',401);
-    const token=key(), personal=user.expires ? key() : null;
-    const result=await db.batch([
-      q('UPDATE staff SET credential=?,joined=coalesce(joined,?),expires=NULL WHERE id=? AND credential=? AND active=1 AND epoch=?',personal?await hash(personal):credential,now(),user.id,credential,user.epoch),
-      q('INSERT INTO sessions SELECT ?,?,?,? WHERE changes()=1',await hash(token),user.id,user.epoch,now()+43200)
-    ]);
-    check(result[1].meta.changes===1);
-    return Response.json({personal},{headers:cookie(token,43200)});
+  if(['salt','login','forgot','link','setPassword'].includes(action)){
+    return authenticate(req,env,ctx,b,hash,cookie,emailOf);
   }
   const me=await q('SELECT s.id,name,email,role,desk,manager FROM sessions t JOIN staff s ON t.person=s.id WHERE digest=? AND t.expires>? AND active=1 AND s.epoch=t.epoch',digest,now()).first();
   check(me,'Sign in to continue.',401);
@@ -69,11 +60,9 @@ async function api(req,env){
     check(admin(me) && id!==me.id);
     const target=member(id);
     check(!id || (target && canManage(me,target)));
-    const code=key();
     if(action==='reset'){
       check(target?.active);
-      await q('UPDATE staff SET credential=?,expires=?,epoch=epoch+1 WHERE id=?',await hash(code),now()+172800,id).run();
-      return invitation(env,target.email,code,b.sendEmail===true);
+      return issueLink(env,target.email,!target.joined);
     }
     const role=field(b.role),desk=field(b.desk),name=field(b.name,90),manager=Number(b.manager)||null;
     check(roles.includes(role) && canManage(me,{role}) && desks.includes(desk));
@@ -91,9 +80,9 @@ async function api(req,env){
       return {};
     }
     const email=emailOf(b.email);
-    const result=await q('INSERT OR IGNORE INTO staff(name,email,role,desk,manager,credential,expires) VALUES(?,?,?,?,?,?,?)',name,email,role,desk,manager,await hash(code),now()+172800).run();
+    const result=await q('INSERT OR IGNORE INTO staff(name,email,role,desk,manager,credential,expires) VALUES(?,?,?,?,?,?,?)',name,email,role,desk,manager,await hash(key()),now()+172800).run();
     check(result.meta.changes,'This email is already registered.',409);
-    return invitation(env,email,code,b.sendEmail===true);
+    return issueLink(env,email,true);
   }
   if(action==='notice'){
     check(editor(me));
@@ -209,12 +198,12 @@ async function api(req,env){
   }
 }
 export default {
-  async fetch(req,env){
+  async fetch(req,env,ctx){
     const url=new URL(req.url);
     let res;
     try{
       if(url.pathname==='/api') {
-        const data=await api(req,env);
+        const data=await api(req,env,ctx);
         res=data instanceof Response?data:Response.json(data);
       }else res=await env.ASSETS.fetch(req);
     }catch(e){res=e instanceof Response?e:Response.json({error:'Unable to complete this request. Refresh and retry.'},{status:500})}
@@ -227,6 +216,7 @@ export default {
     return out;
   },
   async scheduled(event,env){
+    await env.DB.prepare('DELETE FROM password_links WHERE expires<=unixepoch() OR NOT EXISTS(SELECT 1 FROM staff WHERE id=password_links.person AND epoch=password_links.epoch)').run();
     if(event.cron==='15 14 * * *')await reminders(env);
     else await deliver(env);
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {deliver,invitation,notify,reminders} from './mail.js';
+import {deliver,sendPasswordLink,notify,reminders} from './mail.js';
 const db=new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('schema.sql',import.meta.url),'utf8'));
 const env={DB:{batch:items=>items.map(item=>item.run()),prepare(sql){
@@ -26,15 +26,13 @@ const fake=async(url,init)=>{
 };
 globalThis.fetch=fake;
 await reminders(env);
-assert.deepEqual(await invitation(env,to,code,true),{code});
+await assert.rejects(sendPasswordLink(env,to,code,true));
 assert.equal(calls,0);
 Object.assign(env,{MAIL_ENABLED:'true',RESEND_API_KEY:'fake'});
-await invitation(env,to,code,false);
-assert.equal(calls,0);
-assert.deepEqual(await invitation(env,to,code,true),{accepted:true});
+await sendPasswordLink(env,to,code,true);
 assert(sent.pop().includes(code));
 globalThis.fetch=async()=>new Response(null,{status:403});
-assert.deepEqual(await invitation(env,to,code,true),{code,unconfirmed:true});
+await assert.rejects(sendPasswordLink(env,to,code,false));
 globalThis.fetch=fake;
 db.exec(`INSERT INTO staff(name,email,role,desk,credential,joined) VALUES('Test','writer@example.com','Writer','news','a',1),('Other','inactive@example.com','Writer','news','b',1);
 UPDATE staff SET active=0 WHERE id=2;

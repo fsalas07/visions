@@ -42,16 +42,65 @@ async function api(action,params={}){
   if(!res.ok)throw Error(result.error);
   return result;
 }
-function login(){
-  close();data=me=current=null;dirty=false;view='My desk';term='';filter='All';
+let resetInfo=null;
+const identity=(email='',readonly=false)=>`<label>Email address<input required name="email" autocomplete="username" type="email" maxlength="254" value="${esc(email)}" ${readonly?'readonly':''}></label>`;
+const passwordField=(label,newPassword=false,repeat=false)=>`<label>${label}<input type="password" required maxlength="256" name="${repeat?'repeat':'password'}" autocomplete="${newPassword?'new-password':'current-password'}"></label>`;
+const showPasswords='<label class="choice"><input type="checkbox" name="showPasswords">Show password</label>';
+function login(email='',message=''){
+  close();data=me=current=resetInfo=null;dirty=false;view='My desk';term='';filter='All';
   $('nav').innerHTML=$('user').innerHTML='';
   app.innerHTML=`<section class="login"><p class="kicker">Staff access</p><h1>Sign in to your desk</h1>
-  <p>Use the email and access key from your editor. On your first visit, enter your invitation key.</p>
-  ${form('login',input('Email address','email','','email',254)+input('Access key','code','','password',128)+submit('Sign in →'))}
-  <hr><p class="muted">Need an invitation or a replacement key? Ask your advisor or editor-in-chief.</p>${link('Read The Panther Vision','/')}</section>`;
+  ${message?'<p role="status">'+esc(message)+'</p>':''}
+  ${form('login',identity(email)+passwordField('Password')+showPasswords+submit('Sign in →'))}
+  <p class="muted">First sign-in or switching from an access key? Use the link below.</p>
+  ${btn('Forgot password?','forgot','','textBtn')}
+  <hr>${link('Read The Panther Vision','/')}</section>`;
 }
-function showCode(code,first=false,uncertain=false){
-  popup(first?'Save your personal access key':'Invitation key',`<p>${first?'Your invitation has been used. Save this key in your password manager to sign in again.':uncertain?'Resend did not confirm acceptance. Check with the recipient before privately sharing this same key. It expires in 48 hours.':'Share this one-time key privately with the staff member, along with their email and this site address. It expires in 48 hours. No email was sent.'}</p><label>${esc(location.origin)}<input id="key" readonly value="${esc(code)}"></label>${btn('Copy key','copyKey','','')}`);
+function forgot(email=''){
+  resetInfo=null;
+  app.innerHTML=`<section class="login"><p class="kicker">Staff access</p><h1>Set or reset your password</h1>
+    <p>Enter your newsroom email for a one-time link. It expires in 30 minutes.</p>
+    ${form('forgot',identity(email)+submit('Email me a link'))}${btn('Back to sign in','backLogin','','textBtn')}</section>`;
+}
+async function readLink(){
+  const token=location.hash.slice('#password='.length);
+  history.replaceState(null,'',location.pathname);
+  login();
+  app.textContent='Checking your link…';
+  try{
+    const info=await api('link',{token});
+    resetInfo={...info,token};
+    app.innerHTML=`<section class="login"><p class="kicker">Staff access</p><h1>Choose your password</h1>
+      <p>Use at least 15 characters. A phrase of several unrelated words works well. Choose a password you don’t use for college email.</p>
+      ${form('setPassword',identity(info.email,true)+passwordField('New password',true)+passwordField('Confirm password',true,true)+showPasswords+submit('Save password'))}
+      ${btn('Back to sign in','backLogin','','textBtn')}</section>`;
+  }catch(e){login('',e.message)}
+}
+// Derive on the device. The server stores a separately keyed verifier.
+async function derive(password,salt){
+  const enc=new TextEncoder();
+  const material=await crypto.subtle.importKey('raw',enc.encode(password.normalize('NFC')),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode('panther-password-v1:'+salt),iterations:600000},material,256);
+  return Array.from(new Uint8Array(bits),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function passwordAction(action,body){
+  if(action==='forgot'){
+    await api('forgot',{email:body.email});
+    app.innerHTML=`<section class="login"><h1>Check your email</h1>
+      <p>If this address belongs to an active staff account, a link will arrive shortly. Check junk mail too. The link is valid for 30 minutes.</p>
+      ${btn('Back to sign in','backLogin')}</section>`;
+  }else if(action==='setPassword'){
+    if(!resetInfo)throw Error('Request a new password link.');
+    if(body.password!==body.repeat)throw Error('The passwords do not match.');
+    if([...body.password.trim()].length<15)throw Error('Use at least 15 characters.');
+    const {email,salt,token}=resetInfo;
+    await api(action,{token,proof:await derive(body.password,salt)});
+    login(email,'Password saved. Sign in with your new password.');
+  }else{
+    const {salt}=await api('salt',{email:body.email});
+    await api('login',{email:body.email,proof:await derive(body.password,salt)});
+    await dashboard();
+  }
 }
 function card(s){
   return `<div class="item"><div class="row">${tag(s)}<small>${esc(s.desk)}</small></div>
@@ -71,7 +120,7 @@ async function dashboard(){
   data=await api('dashboard');me=data.me;current=null;
   const edit=level(me)<4;
   const pages=['My desk','Stories','Calendar','Staff','Portfolio','Announcements'];
-  $('user').innerHTML=`${name(me.id)} · ${esc(me.role)} ${btn('Sign out','logout')}`;
+  $('user').innerHTML=`${name(me.id)} · ${esc(me.role)} ${btn('Change password','changePassword')} ${btn('Sign out','logout')}`;
   $('nav').innerHTML=pages.map((v,i)=>btn(v,'view',i,v===view?'active':'')).join('')+link('Newspaper Builder','/admin/edition')+(edit?link('Decap CMS','/admin/'):'');
   const all=data.stories;
   const stories=all.filter(s=>!term||s.term===term);
@@ -108,7 +157,7 @@ function staff(id){
     '<div class="grid">'+select('Position','role',data.roles.slice(level(me)<0?0:level(me)+2),u.role||'Writer')+select('Section','desk',data.desks,u.desk||me.desk)+'</div>'+
     select('Reports to','manager',[['','No supervisor'],...people(active().filter(p=>p.id!==id && level(p)<4))],u.manager)+
     (id?select('Account','active',[[1,'Active'],[0,'Deactivate']],u.active):'')+
-    '<div class="row">'+submit(id?'Save changes':data.mail?'Email invitation':'Generate invitation')+(!id&&data.mail?submit('Generate key only','manual','alt'):'')+(id&&u.active?btn('Replace access key','reset',id):'')+'</div>'));
+    '<div class="row">'+submit(id?'Save changes':'Email invitation')+(id&&u.active?btn('Email password link','reset',id):'')+'</div>'));
   modal.querySelector('form').dataset.id=id;
 }
 function assignment(assign,id){
@@ -165,7 +214,11 @@ function download(){
 const leave=()=>!dirty||confirm('Discard unsaved draft changes?');
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};
 document.oninput=e=>{if(e.target.closest('[data-action="draft"]'))dirty=true};
-document.onchange=e=>{if(e.target.name==='termFilter'){term=e.target.value;dashboard().catch(e=>feedback(e.message))}};
+document.onchange=e=>{
+  if(e.target.name==='showPasswords'){
+    for(const box of e.target.form.querySelectorAll('input[name=password],input[name=repeat]'))box.type=e.target.checked?'text':'password';
+  }
+  if(e.target.name==='termFilter'){term=e.target.value;dashboard().catch(e=>feedback(e.message))}};
 document.onclick=async e=>{
   const button=e.target.closest('button[data-cmd]');
   if(!button)return;
@@ -179,17 +232,22 @@ document.onclick=async e=>{
       return await dashboard();
     }
     if(cmd==='close')return close();
-    if(cmd==='copyKey'||cmd==='copyBody'){
-      await navigator.clipboard.writeText(cmd==='copyKey'?$('key').value:current.story.body);feedback('Copied');return;
+    if(cmd==='forgot')return forgot(document.querySelector('[name=email]')?.value);
+    if(cmd==='backLogin')return login();
+    if(cmd==='changePassword'){
+      if(!confirm('Email a password reset link to '+me.email+'?'))return;
+      await api('forgot',{email:me.email});
+      return feedback('Check your inbox for a password link.');
+    }
+    if(cmd==='copyBody'){
+      await navigator.clipboard.writeText(current.story.body);feedback('Copied');return;
     }
     if(cmd==='download')return download();
     if(cmd==='staff')return staff(+id);
     if(cmd==='reset'){
-      if(!confirm('Invalidate the current key and all signed-in sessions?'))return;
-      const sendEmail=data.mail && confirm('Send the replacement key to '+person(+id).email+'? Cancel to generate a private key only.');
-      const result=await api('reset',{id,sendEmail});
-      if(result.accepted){close();feedback('Resend accepted the invitation for delivery.');return}
-      return showCode(result.code,false,result.unconfirmed);
+      if(!confirm('Email a private password link to '+person(+id).email+'?'))return;
+      const result=await api('reset',{id});
+      close();feedback(result.accepted?'Password email accepted for delivery.':'Could not send another link. Wait a minute and try again.');return;
     }
     if(cmd==='pitch'||cmd==='assign')return assignment(cmd==='assign',+id);
     if(!leave())return;
@@ -204,8 +262,7 @@ document.onclick=async e=>{
 document.onsubmit=async e=>{
   e.preventDefault();
   const f=e.target;
-  const manual=e.submitter?.value==='manual';
-  const action=manual?'staff':e.submitter?.value||f.dataset.action;
+  const action=e.submitter?.value||f.dataset.action;
   if((action==='comment'||action==='photo') && dirty){feedback('Save your draft first.');return}
   const body=Object.fromEntries(new FormData(f));
   if(action==='notice'){
@@ -219,9 +276,9 @@ document.onsubmit=async e=>{
   if(f.dataset.id!==undefined)body.id=+f.dataset.id;
   else if(current)body.id=current.story.id;
   if(current)body.version=current.story.version;
-  if(action==='staff'&&!body.id&&!manual&&data.mail){
+  if(action==='staff'&&!body.id&&data.mail){
     if(!confirm('Create this account and email the invitation to '+body.email+'?'))return;
-    body.sendEmail=true;
+
   }
   if(action==='staff')body.active=body.active!=='0';
   if(action==='staff' && body.role==='Administrator'&&!confirm('Give this account full administrator access?'))return;
@@ -229,17 +286,22 @@ document.onsubmit=async e=>{
   const buttons=[...f.querySelectorAll('button')];
   buttons.forEach(b=>b.disabled=true);
   try{
+    if(['login','setPassword','forgot'].includes(action))return await passwordAction(action,body);
     const result=action==='photo'?await uploadPhoto(body):await api(action,body);
     dirty=false;close();
     if(result.id)await openStory(result.id);
     else await dashboard();
     if(result.accepted)feedback('Resend accepted the invitation for delivery.');
-    else if(result.code||result.personal)showCode(result.code||result.personal,!!result.personal,result.unconfirmed);
+    else if(result.accepted===false)feedback('Staff saved. Use Manage to retry the invitation.');
     else if(action!=='login')feedback('Saved');
   }catch(err){feedback(err.message)}
   finally{buttons.forEach(b=>b.disabled=false)}
 };
-dashboard().catch(e=>{login();if(e.message!=='Sign in to continue.')feedback(e.message)});
+window.addEventListener('hashchange',()=>{
+  if(location.hash.startsWith('#password=') && leave())readLink();
+});
+if(location.hash.startsWith('#password='))readLink();
+else dashboard().catch(e=>{login();if(e.message!=='Sign in to continue.')feedback(e.message)});
 
 
 function photoForm(photo,writing){

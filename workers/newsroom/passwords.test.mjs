@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {timingSafeEqual} from 'node:crypto';
+import {authenticate,issueLink} from './passwords.js';
+
+crypto.subtle.timingSafeEqual??=timingSafeEqual;
+const db=new DatabaseSync(':memory:');
+for(const file of ['schema','passwords'])db.exec(readFileSync(new URL(file+'.sql',import.meta.url),'utf8'));
+const email='editor@example.com';
+db.exec("INSERT INTO staff(email,name,role,desk,credential) VALUES('editor@example.com','Test','Writer','news','legacy')");
+const limiter={limit:()=>({success:true})};
+const env={PASSWORD_PEPPER:crypto.randomUUID(),RESEND_API_KEY:'fake',MAIL_ENABLED:'true',
+  AUTH_LIMIT:limiter,RESET_LIMIT:limiter,DB:{prepare(sql){
+    const stmt=db.prepare(sql);
+    return {bind(...args){return {first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})}}};
+  }}};
+let token;
+globalThis.fetch=async(url,init)=>{
+  const mail=JSON.parse(init.body);
+  assert.deepEqual(mail.to,[email]);
+  token=mail.text.match(/#password=([0-9a-f]{64})/)[1];
+  return Response.json({id:'simulated'});
+};
+const work=[];
+const api=body=>authenticate(new Request('https://example.com/'),env,{waitUntil:p=>work.push(p)},body,async()=>crypto.randomUUID(),()=>({}),s=>s);
+assert.deepEqual(await api({action:'forgot',email:'unknown@example.com'}),{requested:true});
+await Promise.all(work);
+assert.equal(token,undefined);
+assert((await issueLink(env,email,true)).accepted);
+assert.equal((await issueLink(env,email)).accepted,false);
+assert.equal((await api({action:'link',token})).email,email);
+assert(!JSON.stringify(db.prepare('SELECT * FROM password_links').all()).includes(token));
+const proof='a'.repeat(64);
+const save=()=>api({action:'setPassword',token,proof});
+assert.equal((await save()).status,200);
+assert.equal((await save()).status,400);
+assert.equal((await api({action:'login',email,proof:'b'.repeat(64)})).status,401);
+assert.equal((await api({action:'login',email,proof})).status,200);
+assert.equal((await api({action:'login',email,code:'legacy'})).status,401);
+assert((await issueLink(env,email)).accepted);
+db.exec('UPDATE password_links SET expires=0');
+assert.equal((await save()).status,400);
+db.exec('UPDATE password_links SET created=0');
+assert((await issueLink(env,email)).accepted);
+assert.equal((await save()).status,200);
+assert.equal(db.prepare('SELECT count(*) AS n FROM sessions t JOIN staff s ON t.person=s.id AND s.epoch=t.epoch').get().n,0);
+db.exec('UPDATE staff SET active=0');
+assert.equal((await api({action:'login',email,proof})).status,401);
+console.log('Password creation, reset, expiry, replay, deactivation and session invalidation passed');
