@@ -1,0 +1,21 @@
+name: Prepare weekly newsletter
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 16 * * 5'
+permissions:
+  contents: read
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/scripts/build.mjs && node .github/scripts/digest.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: newsletter-draft
+          path: newsletter-draft/
+          retention-days: 7

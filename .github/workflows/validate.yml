@@ -1,7 +1,7 @@
 name: Validate stories and links
 on:
   push:
-    branches: [main]
+    branches: [main, 'newsroom/**']
   pull_request:
   workflow_dispatch:
   schedule:
@@ -19,3 +19,4 @@ jobs:
       - run: node .github/scripts/build.mjs
       - run: node --check js/main.js
       - run: python3 .github/scripts/links.py
+      - run: node .github/scripts/publish.test.mjs
