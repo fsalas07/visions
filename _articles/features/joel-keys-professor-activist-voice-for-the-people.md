@@ -16,9 +16,7 @@ Keys’ path to academia wasn’t traditional. As a young man, sports dominated 
 
 But in 1988, a cultural movement would awaken a deeper interest.
 
-“I was introduced to politically conscious rap — Public Enemy, X Clan, KRS-One,” said Keys. It was Public Enemy’s use of Malcolm X soundbites that piqued his curiosity. “I said, ‘Who’s this 
-
-guy, and what’s he talking about?’”
+“I was introduced to politically conscious rap — Public Enemy, X Clan, KRS-One,” said Keys. It was Public Enemy’s use of Malcolm X soundbites that piqued his curiosity. “I said, ‘Who’s this guy, and what’s he talking about?’”
 
 That question propelled him into a decade of self-education. 
 

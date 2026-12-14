@@ -51,9 +51,7 @@ George Fernandez from New Jersey City University expressed the most popular majo
 
 **Drew University**
 
-Sunita Bhargava from Drew detailed the school is a small liberal arts school that partners with
-
-STEM fields. Popular majors are English and the social sciences.
+Sunita Bhargava from Drew detailed the school is a small liberal arts school that partners with STEM fields. Popular majors are English and the social sciences.
 
 **RCNJ**
 

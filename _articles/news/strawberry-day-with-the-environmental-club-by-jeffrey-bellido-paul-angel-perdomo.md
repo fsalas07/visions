@@ -6,9 +6,7 @@ summary: "On February 27th, The Environmental Club held a bake sale celebrating 
 image: "/assets/images/wix-strawberry-day-with-the-environmental-club-by-jeffrey-bellido-paul-angel-perdomo.jpg"
 source_url: "https://visions20.wixsite.com/mysite/post/strawberry-day-with-the-environmental-club-by-jeffrey-bellido-paul-angel-perdomo"
 ---
-On February 27th, The Environmental Club held a bake sale celebrating National Strawberry Day. Their Vice President Sayed Cortes detailed that the bake sale provides a variety of delicious sweets to fundraise for future collaborations and events, such as with the Pride
-
-Club. This includes the club’s upcoming field trip to The American Museum of Natural History in New York City together with B2B.
+On February 27th, The Environmental Club held a bake sale celebrating National Strawberry Day. Their Vice President Sayed Cortes detailed that the bake sale provides a variety of delicious sweets to fundraise for future collaborations and events, such as with the Pride Club. This includes the club’s upcoming field trip to The American Museum of Natural History in New York City together with B2B.
 
 They provided many goodies, such as brownies, cookies, cakes, and jelly made by Treasurer Andrick. The Environmental Club wants to welcome students and encourage them to help protect the environment even if it's in small ways, like using recycled bags instead of new plastic bags. Their biggest dreams are creating a rooftop garden for the college and allow students to plant their own crops and flowers, and advocate for healthier menu options in the cafeteria.
 

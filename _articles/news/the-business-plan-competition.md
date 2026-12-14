@@ -12,9 +12,7 @@ On November 16th, 2023, the Business Leadership Club hosted a educational event 
 
 Participants had the chance to display their business acumen to a panel of judges and their peers, striving to win prizes. This year’s participants were Samantha Marte, Matthew Mendoza, Suhaily Narvaez, and Rubi Lopez.
 
-This was an opportunity to develop professional skills while receiving insightful feedback from a pan
-
-el of individuals with a wealth of business knowledge and experience. The judges for this event were Dr. Rikki Abzug from Ramapo College, Dr. Lucia Gheorghiu, Professor Thomas Haughey, and Mr. Paul Fox from PCCC.
+This was an opportunity to develop professional skills while receiving insightful feedback from a panel of individuals with a wealth of business knowledge and experience. The judges for this event were Dr. Rikki Abzug from Ramapo College, Dr. Lucia Gheorghiu, Professor Thomas Haughey, and Mr. Paul Fox from PCCC.
 
 The competition was intense, but by the end of the day, participants secured prizes from Lakeland Bank. The Business Leadership Club anticipates carrying on this competition, giving the leaders of tomorrow a platform to present their plans.
 

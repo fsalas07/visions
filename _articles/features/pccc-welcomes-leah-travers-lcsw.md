@@ -30,6 +30,4 @@ She admires the student population of PCCC because she feels that students here 
 
 She is very grateful for the support and guidance she has received from the faculty, and happy to be here.
 
-Travers hopes to keep helping students to achieve their goals, and she is
-
-excited for the next semester to come, and so is PCCC!
+Travers hopes to keep helping students to achieve their goals, and she is excited for the next semester to come, and so is PCCC!

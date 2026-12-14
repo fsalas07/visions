@@ -12,9 +12,7 @@ Staff and students discussed different ways one can use a business degree, such 
 
 Rutgers Business School offers undergraduate and graduate degrees in majors such as accounting, finance, leadership and management, management information systems, marketing, and supply chain management. They also offer full-time and part-time Master of Business Administration programs. The Newark program also offers Mentoring and Road to Success programs, including the Road to Wall Street, Road to CPA, and Road to Silicon Valley programs.
 
-With how broad and diverse the business world is, it can be confusing to process all of the possible opportunities. Rutgers staff provided clear and concise answers to the students' questions and concerns pertaining to their future careers in
-
-business. Overall, the students from PCCC had an informational, educated, and wonderful experience.
+With how broad and diverse the business world is, it can be confusing to process all of the possible opportunities. Rutgers staff provided clear and concise answers to the students' questions and concerns pertaining to their future careers in business. Overall, the students from PCCC had an informational, educated, and wonderful experience.
 
 *Further information on Rutgers Business School – Newark is available at* [*https://www.business.rutgers.edu/undergraduate-newark*](https://www.business.rutgers.edu/undergraduate-newark)
 

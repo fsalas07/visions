@@ -12,6 +12,4 @@ The goal of the club is to bring awareness about the LGBTQ community to PCCC, to
 
 Overall, the club creates a respectful environment and is helpful to those who are struggling with their identity. The club shows that we are there for one another and to help bring a positive change not only within the school but outside as well. Most importantly. we are accepting of everyone no matter their sexual orientation/identity.
 
-The Pride Club became official and approved on March 28, 2024, and meetings are held on
-
-Thursday at 1:30 pm in room A149 at the Paterson Campus!
+The Pride Club became official and approved on March 28, 2024, and meetings are held on Thursday at 1:30 pm in room A149 at the Paterson Campus!

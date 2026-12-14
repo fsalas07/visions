@@ -7,9 +7,7 @@ image: "/assets/images/wix-pccc-stem-student-tests-drinking-water-sources.jpg"
 source_url: "https://visions20.wixsite.com/mysite/post/pccc-stem-student-tests-drinking-water-sources"
 image_caption: "Photo credit: Jenny Hernandez"
 ---
-PCCC sophomore and Environmental Sustainability major Abimael Fidanque is concerned about the water changes due to global warming. As part of the Urban Scholars for Climate Change grant, he is advised by Professor Mark Yuschak from Kean University’s
-
-School of Sustainability and Environmental Sciences. With Professor Yuschak’s help, Fidanque focused his research on studying whether commercially bottled water is safe to drink.
+PCCC sophomore and Environmental Sustainability major Abimael Fidanque is concerned about the water changes due to global warming. As part of the Urban Scholars for Climate Change grant, he is advised by Professor Mark Yuschak from Kean University’s School of Sustainability and Environmental Sciences. With Professor Yuschak’s help, Fidanque focused his research on studying whether commercially bottled water is safe to drink.
 
 He elaborates, “glaciers and permafrost are melting, sea level will increase…not a lot of measures are being done to combat sea level rise. My worry is our coastal cities. Since we live in New Jersey and we’re by the coast, we really want to take care and focus on the water. What if there’s a storm, a hurricane, and the water gets inside our cities and pollutes our natural drinking water? What are we going to drink?”
 

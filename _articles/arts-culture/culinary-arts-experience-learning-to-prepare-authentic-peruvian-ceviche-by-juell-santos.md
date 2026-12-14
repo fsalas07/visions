@@ -39,9 +39,7 @@ We also prepared boiled sweet potatoes and corn on the cob as traditional sides,
 
 **Preparing the Ceviche**
 
-Ceviche is a traditional Peruvian dish that brings together simple, fresh ingredients. The process begins with making the Leche de Tigre (Tiger's Milk), which is the base for the dish, contributing to both the texture and flavor. The Leche de Tigre is made by blending small
-
-pieces of the fish with lime juice, water, garlic, ginger, chilies, and seasonings.
+Ceviche is a traditional Peruvian dish that brings together simple, fresh ingredients. The process begins with making the Leche de Tigre (Tiger's Milk), which is the base for the dish, contributing to both the texture and flavor. The Leche de Tigre is made by blending small pieces of the fish with lime juice, water, garlic, ginger, chilies, and seasonings.
 
 Once prepared, thinly sliced fish fillets are combined with the Leche de Tigre, minced garlic, grated ginger, chopped cilantro, chilies, a bit of water, and salt and pepper to taste. The key is to add the lime juice last, just before serving, to ensure the fish doesn’t overcook.
 

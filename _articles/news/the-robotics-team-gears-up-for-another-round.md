@@ -14,10 +14,6 @@ The competition usually occurs in the gymnasium, where students will either pilo
 
 Students have access to 3D printers, laser cutters, and Tetrix robotics parts to construct their machines, and will be able to compete at a PCCC run robotics competition later this semester.
 
-The robotics team is run by the PCCC STEM
-
-program, which provides a variety of other services in addition to running the robotics team, the PCCC STEM department continues to have an open study space in E210, as well as Success Coaching for STEM students. The Success Coaches, Russel Gambino and Kathleen Vancheri, can assist with class scheduling, helping to find tutoring, supplemental instruction
-
-(SI) courses, and their ultimate goal: to assist you in transferring to a four-year college. STEM also provides internship opportunities as well as exclusive scholarship opportunities for STEM students.
+The robotics team is run by the PCCC STEM program, which provides a variety of other services in addition to running the robotics team, the PCCC STEM department continues to have an open study space in E210, as well as Success Coaching for STEM students. The Success Coaches, Russel Gambino and Kathleen Vancheri, can assist with class scheduling, helping to find tutoring, supplemental instruction (SI) courses, and their ultimate goal: to assist you in transferring to a four-year college. STEM also provides internship opportunities as well as exclusive scholarship opportunities for STEM students.
 
 Interested students can reach out to the STEM department at [stem@pccc.edu](mailto:stem@pccc.edu) for information on the Robotics Team and additional services.

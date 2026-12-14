@@ -10,9 +10,7 @@ source_url: "https://visions20.wixsite.com/mysite/post/women-s-history-month-blc
 
 ---
 
-On the 6th of March, Passaic County Community College's Business Leadership Club held an event at the Paterson Room from 1:30 pm to 4 pm. In that event, women entrepreneurs shared their fascinating journeys to success and highlighted the key moments that made
-
-them triumphant.
+On the 6th of March, Passaic County Community College's Business Leadership Club held an event at the Paterson Room from 1:30 pm to 4 pm. In that event, women entrepreneurs shared their fascinating journeys to success and highlighted the key moments that made them triumphant.
 
 Three female guests were invited by PCCC's own Susan Gaulden to speak, including Regional Director of the NJSBDC at William Paterson University Melissa Rosario, principal and Managing Attorney of ProBiz Law Robyn Davis, and head of the SBCD at Ramapo College Kathleen Cronin. Each presenter spoke on women's empowerment, highlighting each stage of a woman's career and beyond.
 

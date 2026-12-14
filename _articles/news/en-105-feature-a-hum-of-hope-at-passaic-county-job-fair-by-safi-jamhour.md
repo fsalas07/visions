@@ -15,9 +15,7 @@ It was just past 10:15 a.m. on April 17, and the job fair was in full swing. Fro
 
 As the clock edged toward noon, the crowd had thinned slightly, but the tables were still staffed, and the conversations continued. Employers lingered, ready to welcome anyone walking in late with the same attention and openness.
 
-This spring’s job fair, held at Passaic County Community College, welcomed both employers and employment seekers under one roof, providing a platform for new starters. With representation from trade unions, healthcare networks, transitional programs, and scholarships,
-
-the event offered more than just jobs—it offered direction. Attendees included a diverse mix of young adults, veterans, and those seeking career change. Notably, there appeared to be more men than women moving through the fair’s booths, reflecting gender trends in certain trades.
+This spring’s job fair, held at Passaic County Community College, welcomed both employers and employment seekers under one roof, providing a platform for new starters. With representation from trade unions, healthcare networks, transitional programs, and scholarships, the event offered more than just jobs—it offered direction. Attendees included a diverse mix of young adults, veterans, and those seeking career change. Notably, there appeared to be more men than women moving through the fair’s booths, reflecting gender trends in certain trades.
 
 “It’s about opening doors,” said a representative from a regional trade union, who was staffing a table promoting transitional programs tailored to youth students and veterans. “We get people ready for the real world, with real skills.”
 
