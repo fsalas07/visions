@@ -409,7 +409,9 @@ export default {
     }
     const nullBody=[101,204,205,304].includes(res.status);
     const out=new Response(nullBody?null:res.body,res);
-    out.headers.set('Cache-Control','no-store');
+    // The staff UI only runs first-party scripts. Preserve its HTML at the edge.
+    const html=out.headers.get('Content-Type')?.toLowerCase().startsWith('text/html');
+    out.headers.set('Cache-Control',html?'no-store, no-transform':'no-store');
     out.headers.set('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'");
     out.headers.set('Referrer-Policy','no-referrer');
     out.headers.set('X-Content-Type-Options','nosniff');

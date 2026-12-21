@@ -38,7 +38,9 @@
 
 # The print edition builder has no inline scripts and loads only local assets;
 # 'unsafe-inline' in style-src permits its runtime @page size rule for printing.
+# Keep the edge from injecting an analytics script into the editor.
 /admin/edition*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 

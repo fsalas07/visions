@@ -100,6 +100,11 @@ test('security headers include CSP img-src blob:, HSTS, framing/COOP/CORP, and h
     assert.equal(res.headers.get('Referrer-Policy'), 'no-referrer');
     assert.equal(res.headers.get('X-Robots-Tag'), 'noindex, nofollow');
 
+    env.ASSETS.fetch = async () => new Response('<html></html>', {headers:{'Content-Type':'text/html; charset=utf-8'}});
+    const home = await worker.fetch(new Request(ORIGIN + '/'), env, {waitUntil() {}});
+    assert.equal(home.headers.get('Cache-Control'), 'no-store, no-transform');
+    assert.equal(res.headers.get('Cache-Control'), 'no-store');
+
     for (const status of [204, 304]) {
       env.ASSETS.fetch = async () => new Response(null, { status });
       const assetRes = await worker.fetch(new Request(ORIGIN + '/desk.css'), env, { waitUntil() {} });
