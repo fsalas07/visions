@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: '24'
       - run: node .github/scripts/build.mjs && node .github/scripts/digest.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: newsletter-draft
           path: newsletter-draft/
