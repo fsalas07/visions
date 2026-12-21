@@ -651,13 +651,6 @@ document.onsubmit=async e=>{
     buttons.forEach(b=>b.disabled=false);
   }
 };
-window.addEventListener('hashchange',()=>{
-  if(location.hash.startsWith('#password=') && leave())readLink();
-});
-if(location.hash.startsWith('#password='))readLink();
-else dashboard().catch(e=>{login();if(!['Sign in to continue.','Sign in again to continue.'].includes(e.message))feedback(e.message)});
-
-
 function photoForm(photo,writing){
   if(!writing&&!photo)return '';
   const item=photo?`<img id="photo" alt="${esc(photo.caption)}"><p>${esc(photo.caption)} · ${esc(photo.credit)}</p><p><a id="photoLink" download="story-photo.webp">Download photo</a></p>`:'';
@@ -768,3 +761,9 @@ function noticeList(short=false){
   const old=data.notices.slice(0,short?Math.max(0,3-items.length):12).map(n=>`<div class="item note">${esc(n.message)}<br><time>${name(n.author)} · ${time(n.created)}</time></div>`).join('');
   return cards+old||'<p class="muted">No announcements yet.</p>';
 }
+
+window.addEventListener('hashchange',()=>{
+  if(location.hash.startsWith('#password=') && leave())readLink();
+});
+if(location.hash.startsWith('#password='))readLink();
+else dashboard().catch(e=>{login();if(!['Sign in to continue.','Sign in again to continue.'].includes(e.message))feedback(e.message)});

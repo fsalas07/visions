@@ -444,6 +444,57 @@ function defaultApi(fx, overrides = {}) {
   };
 }
 
+test('forgot password requests a link and confirms the request', async () => {
+  const email = 'staff@example.com';
+  const requests = [];
+  const h = createHarness(async body => {
+    requests.push(body);
+    if (body.action === 'dashboard') return jsonRes({}, 401);
+    return jsonRes({ requested: true });
+  });
+  await flushMicrotasks();
+  h.type(h.app().querySelector('[name=email]'), email);
+  await h.click(h.app().querySelector('[data-cmd=forgot]'));
+  const form = h.app().querySelector('form[data-action=forgot]');
+  assert.equal(form.querySelector('[name=email]').value, email);
+  await h.submit(form);
+  assert.deepEqual(requests, [{ action: 'dashboard' }, { email, action: 'forgot' }]);
+  assert.match(h.app().textContent, /Check your email/);
+});
+
+test('opening a password email link directly allows the user to save a new password', async () => {
+  const token = 'a'.repeat(64);
+  const email = 'staff@example.com';
+  const requests = [];
+  const h = createHarness(async body => {
+    requests.push(body);
+    if (body.action === 'link') return jsonRes({ email, salt: 'b'.repeat(64) });
+    return jsonRes({ saved: true });
+  }, { hash: '#password=' + token });
+  await flushMicrotasks();
+  assert.deepEqual(requests, [{ action: 'link', token }]);
+  assert.match(h.app().textContent, /Choose your password/);
+  const form = h.app().querySelector('form[data-action=setPassword]');
+  assert.equal(form.querySelector('[name=email]').value, email);
+  h.type(form.querySelector('[name=password]'), 'a long example password');
+  h.type(form.querySelector('[name=repeat]'), 'a long example password');
+  await h.submit(form);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].action, 'setPassword');
+  assert.equal(requests[1].token, token);
+  assert.match(requests[1].proof, /^[a-f0-9]{64}$/);
+  assert.match(h.app().textContent, /Password saved/);
+});
+
+test('opening an expired password link returns to sign in with the error', async () => {
+  const message = 'This link is invalid, expired or already used. Request a new link.';
+  const h = createHarness(async () => jsonRes({ error: message }, 400), { hash: '#password=' + 'a'.repeat(64) });
+  await flushMicrotasks();
+  assert.match(h.app().textContent, /Sign in to your desk/);
+  assert.ok(h.app().textContent.includes(message));
+  assert.ok(h.app().querySelector('[data-cmd=forgot]'));
+});
+
 test('ordinary save clears dirty, increments version, keeps editor connected without storage', async () => {
   const fx = makeFixture();
   const h = createHarness(defaultApi(fx));
