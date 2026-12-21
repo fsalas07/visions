@@ -1,6 +1,6 @@
 // RSS feed at /feed.xml: the 30 newest stories across every section except
 // the memorial pages (which stay off the homepage too).
-import { SITE_URL, SITE_NAME, escapeHtml, articleUrl } from './_lib/site.js';
+import { SITE_URL, SITE_NAME, escapeXml, articleUrl } from './_lib/site.js';
 import { fetchSectionList } from './_lib/api.js';
 
 const SECTIONS = [
@@ -8,12 +8,13 @@ const SECTIONS = [
   'arts-culture', 'off-campus', 'campus-announcements'
 ];
 
-// The finished XML is kept in the edge cache for its max-age, so crawlers and
-// feed readers polling it don't each trigger a rebuild. A build with a
-// section missing (API error) is served but not cached.
-export async function onRequest({ request, waitUntil, env }) {
+// The finished XML is kept in the edge cache for its max-age, keyed on the
+// canonical URL so query strings can't bypass it. A build with a section
+// missing (API error) is served but not cached.
+export async function onRequestGet({ waitUntil, env }) {
   const cache = caches.default;
-  const cached = await cache.match(request);
+  const cacheKey = new Request(`${SITE_URL}/feed.xml`);
+  const cached = await cache.match(cacheKey);
   if (cached) return cached;
   const lists = await Promise.all(SECTIONS.map(section => fetchSectionList(section, waitUntil, env)));
   const articles = lists.flatMap(list => list || [])
@@ -23,15 +24,15 @@ export async function onRequest({ request, waitUntil, env }) {
     .slice(0, 30);
 
   const items = articles.map(a => {
-    const link = escapeHtml(articleUrl(a.section, a.slug));
+    const link = escapeXml(articleUrl(a.section, a.slug));
     return `    <item>
-      <title>${escapeHtml(a.title)}</title>
+      <title>${escapeXml(a.title)}</title>
       <link>${link}</link>
       <guid isPermaLink="true">${link}</guid>
       <pubDate>${new Date(a.time).toUTCString()}</pubDate>
-      <dc:creator>${escapeHtml(a.author)}</dc:creator>
-      <category>${escapeHtml(a.section)}</category>
-      <description>${escapeHtml(a.summary)}</description>
+      <dc:creator>${escapeXml(a.author)}</dc:creator>
+      <category>${escapeXml(a.section)}</category>
+      <description>${escapeXml(a.summary)}</description>
     </item>`;
   });
 
@@ -50,9 +51,12 @@ ${items.join('\n')}
   const response = new Response(xml, {
     headers: {
       'Content-Type': 'application/rss+xml; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'public, max-age=900'
     }
   });
-  if (request.method === 'GET' && lists.every(Boolean)) waitUntil(cache.put(request, response.clone()));
+  if (lists.every(Boolean)) waitUntil(cache.put(cacheKey, response.clone()));
   return response;
 }
+
+export const onRequestHead = onRequestGet;

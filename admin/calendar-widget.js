@@ -4,7 +4,7 @@ CMS.registerWidget('department-calendar', window.createClass({
     return window.h('div', { ref: el => { this.host = el; } }, 'Opening calendar…');
   },
   componentDidMount() {
-    import('./calendar-editor.js?v=1').then(({mount}) => {
+    import('./calendar-editor.js?v=2').then(({mount}) => {
       if (!this.host) return;
       this.host.textContent = '';
       this.calendar = mount(this.host, this.props.value, value => this.props.onChange(value));

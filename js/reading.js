@@ -22,9 +22,14 @@
     button.setAttribute('aria-label', 'Reading settings');
     button.setAttribute('aria-haspopup', 'dialog');
     button.title = 'Reading settings';
-    button.innerHTML = 'A<small>a</small>';
+    const small = document.createElement('small');
+    small.textContent = 'a';
+    button.replaceChildren('A', small);
     const phone = matchMedia('(max-width: 767.98px)');
-    const place = () => document.querySelector(phone.matches ? '#nav-inner' : '#header-socials').prepend(button);
+    const place = () => {
+      const target = document.querySelector(phone.matches ? '#nav-inner' : '#header-socials');
+      if (target) target.prepend(button);
+    };
     place();
     phone.addEventListener('change', place);
     const dialog = document.createElement('dialog');
@@ -40,10 +45,12 @@
     document.body.append(dialog);
     button.onclick = () => dialog.showModal();
     dialog.onclick = event => {
-      const keyName = event.target.dataset.key;
-      if (!keyName) return;
-      prefs[keyName] = event.target.textContent;
-      for (const b of event.target.parentElement.querySelectorAll('button')) b.setAttribute('aria-pressed', b === event.target);
+      if (event.target === dialog) { dialog.close(); return; }
+      const btn = event.target.closest('button[data-key]');
+      if (!btn) return;
+      const keyName = btn.dataset.key;
+      prefs[keyName] = btn.textContent;
+      for (const b of btn.parentElement.querySelectorAll('button')) b.setAttribute('aria-pressed', b === btn);
       apply();
       try { localStorage.setItem(key, JSON.stringify(prefs)); } catch {}
     };

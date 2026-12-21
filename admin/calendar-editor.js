@@ -1,4 +1,4 @@
-import { parseEvents } from './import-events.js?v=1';
+import { parseEvents } from './import-events.js?v=2';
 
 const signature = e => e.start+'|'+e.title.trim().replace(/\s+/g,' ').toLowerCase();
 export function mount(host, value, onChange) {
@@ -35,19 +35,46 @@ export function mount(host, value, onChange) {
     <label>Ends (optional)<input id="end" type="datetime-local"></label></div>
     <label><input type="checkbox" id="day"> All day</label>
     <div class="row"><label>Location<input id="location" maxlength="200"></label>
-    <label>Public link (optional)<input id="url" type="url" pattern="https://.+" placeholder="https://…"></label></div>
+    <label>Public link (optional)<input id="url" type="url" pattern="[Hh][Tt][Tt][Pp][Ss]://.+" placeholder="https://…"></label></div>
     <button class="main" id="submit">Add event</button> <button type="button" hidden id="cancel">Cancel edit</button>
   </form>
   <p role="status" id="msg"></p><h3 id="total"></h3><div id="list"></div>`;
   const $=id=>root.getElementById(id);
-  let events=[], editing=null, pending=[];
+  let events=[], editing=null, pending=[], previewBoxes=[];
+  let savedStartTime='09:00', savedEndTime='';
   const message=text=>{ $('msg').textContent=text; };
+  function safeHttpsUrl(raw) {
+    if (!raw) return '';
+    let parsed;
+    try { parsed = new URL(raw); } catch { return null; }
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+    return parsed.href;
+  }
+  function normalizeEvents(list) {
+    if (!Array.isArray(list)) return null;
+    const out = [];
+    for (const item of list) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+      if (['department','title','start','end'].some(k => typeof item[k] !== 'string' || !item[k].trim())) return null;
+      const url = typeof item.url === 'string' ? item.url.trim() : '';
+      if (url && safeHttpsUrl(url) === null) return null;
+      out.push({
+        department: item.department.trim(),
+        title: item.title.trim(),
+        start: item.start.trim(),
+        end: item.end.trim(),
+        location: typeof item.location === 'string' ? item.location.trim() : '',
+        url
+      });
+    }
+    return out;
+  }
   const department=()=>{
     if (!$('dept').value.trim()) { $('dept').focus(); message('Enter the department or club first.'); return ''; }
     return $('dept').value.trim();
   };
   function reset() {
-    editing=null; $('manual').reset(); $('day').onchange();
+    editing=null; savedStartTime='09:00'; savedEndTime=''; $('manual').reset(); $('day').onchange();
     $('cancel').hidden=true; $('mode').textContent='Add an event manually'; $('submit').textContent='Add event';
   }
   function render() {
@@ -59,7 +86,10 @@ export function mount(host, value, onChange) {
       const data=document.createElement('small'); data.textContent=[e.department,e.start,e.end!==e.start?e.end:'',e.location].filter(Boolean).join(' · ');
       const edit=document.createElement('button'); edit.textContent='Edit';
       edit.onclick=()=>{
-        editing=e; $('dept').value=e.department; $('day').checked=e.start.length===10; $('day').onchange();
+        editing=e; $('dept').value=e.department; $('day').checked=e.start.length===10;
+        savedStartTime=e.start.length>10?e.start.slice(11,16):'09:00';
+        savedEndTime=e.end.length>10?e.end.slice(11,16):'';
+        $('day').onchange();
         for (const field of ['title','location','url']) $(field).value=e[field];
         for (const field of ['start','end']) $(field).value=e[field].replace(' ','T');
         $('mode').textContent='Edit event'; $('submit').textContent='Update event'; $('cancel').hidden=false; $('title').focus();
@@ -77,10 +107,17 @@ export function mount(host, value, onChange) {
     render(); onChange(JSON.stringify(events)); message('Changes staged. Use the CMS publish button to put them online.');
   }
   $('day').onchange=()=>{
+    if ($('day').checked) {
+      if ($('start').type==='datetime-local' && $('start').value.includes('T')) savedStartTime=$('start').value.slice(11,16);
+      if ($('end').type==='datetime-local' && $('end').value.includes('T')) savedEndTime=$('end').value.slice(11,16);
+    }
     for (const id of ['start','end']) {
       const v=$(id).value;
       $(id).type=$('day').checked?'date':'datetime-local';
-      if (v) $(id).value=$('day').checked?v.slice(0,10):v.slice(0,10)+'T09:00';
+      if (v) {
+        const time=id==='start'?savedStartTime:savedEndTime;
+        $(id).value=$('day').checked?v.slice(0,10):(time?v.slice(0,10)+'T'+time:'');
+      }
     }
   };
   $('cancel').onclick=reset;
@@ -89,6 +126,9 @@ export function mount(host, value, onChange) {
     const dept=department(); if(!dept)return;
     const e={department:dept};
     for (const field of ['title','location','url']) e[field]=$(field).value.trim();
+    const checkedUrl = safeHttpsUrl(e.url);
+    if (checkedUrl === null) return message('Enter a valid https:// link or leave it blank.');
+    e.url = checkedUrl;
     e.start=$('start').value.replace('T',' '); e.end=$('end').value.replace('T',' ')||e.start;
     if (!e.title || e.end<e.start) return message('Check the title and end time.');
     if (events.some(x=>x!==editing && signature(x)===signature(e))) return message('This title and start time are already listed.');
@@ -109,26 +149,38 @@ export function mount(host, value, onChange) {
       pending=rows.filter(e=>{const k=signature(e);if(keys.has(k))return false;keys.add(k);return true;});
       $('report').textContent=dept+' · '+pending.length+' eligible · '+(rows.length-pending.length)+' duplicates skipped. '+warnings.join(' ');
       $('preview').replaceChildren();
+      previewBoxes = [];
       for (const e of pending){
         const label=document.createElement('label'), box=document.createElement('input');box.type='checkbox';
+        previewBoxes.push(box);
         label.append(box,' '+e.start+(e.end!==e.start?' – '+e.end:'')+' · '+e.title+' · '+e.location);$('preview').append(label);
       }
       $('review').hidden=!pending.length;
     }catch(error){$('report').textContent='Import failed. '+error.message;}
   };
   $('toggle').onclick=()=>{
-    const boxes=[...$('preview').querySelectorAll('input')];
-    const select=boxes.some(b=>!b.checked);boxes.forEach(b=>b.checked=select);
+    const select=previewBoxes.some(b=>!b.checked);previewBoxes.forEach(b=>b.checked=select);
   };
   $('import').onclick=()=>{
-    const checked=pending.filter((e,i)=>$('preview').children[i].firstChild.checked);
+    const checked=pending.filter((_,i)=>previewBoxes[i]?.checked);
     if(!checked.length)return message('Select events for the calendar first.');
     for(const e of checked)if(!events.some(x=>signature(x)===signature(e))) events.push(e);
-    $('review').hidden=true;$('report').textContent='';commit();
+    $('review').hidden=true;$('report').textContent='';pending=[];previewBoxes=[];commit();
   };
   function sync(raw){
     if(raw===JSON.stringify(events))return;
-    events=JSON.parse(raw||'[]');reset();render();
+    try {
+      const parsed = JSON.parse(raw || '[]');
+      const normalized = normalizeEvents(parsed);
+      if (!normalized) throw Error('Invalid event list format.');
+      events = normalized;
+    } catch {
+      events = [];
+      message('Could not read saved calendar events. Check assets/department-events.json before publishing.');
+      render();
+      return;
+    }
+    reset();render();
   }
   sync(value);render();return {sync};
 }

@@ -1,7 +1,7 @@
 export async function post(db,author,message,audience,people,requiresAck,emailed){
   const id=crypto.randomUUID();
   const statements=[
-    db.prepare('INSERT INTO announcements VALUES(?,?,?,?,unixepoch(),?,?,NULL)')
+    db.prepare('INSERT INTO announcements(id,author,message,audience,created,requires_ack,emailed,closed) VALUES(?,?,?,?,unixepoch(),?,?,NULL)')
       .bind(id,author,message,audience,+requiresAck,+emailed),
     db.prepare(`INSERT INTO recipients(announcement,person)
       SELECT ?,id FROM staff WHERE active=1 AND id IN (SELECT value FROM json_each(?))`)

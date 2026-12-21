@@ -4,9 +4,9 @@
 // When the section could not be loaded, the static page goes out unchanged and
 // js/main.js builds it in the browser as before. Every other /pages/ path
 // (about, staff, /pages/news.html redirects, ...) is passed through untouched.
-import { withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
+import { SITE_URL, withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
 import { fetchSectionList } from '../_lib/api.js';
-import { EDITORIAL_SECTIONS, renderSectionFront, tickerData, smartQuotes, setImageHost } from '../_lib/render.js';
+import { EDITORIAL_SECTIONS, renderSectionFront, tickerData, smartQuotes, isImageResizeHost } from '../_lib/render.js';
 
 const passThrough = res => withSecurityHeaders(new Response(res.body, res));
 
@@ -14,6 +14,7 @@ export async function onRequestGet({ request, next, params, waitUntil, env }) {
   const section = params.section;
   if (!EDITORIAL_SECTIONS.includes(section)) return passThrough(await next());
 
+  const reqUrl = new URL(request.url);
   const others = EDITORIAL_SECTIONS.filter(name => name !== section);
   const [page, own, ...otherLists] = await Promise.all([
     fetchStaticPage(request, next),
@@ -22,16 +23,53 @@ export async function onRequestGet({ request, next, params, waitUntil, env }) {
   ]);
   if (!page.ok || !own) return passThrough(page);
 
+  const pageCount = Math.max(1, Math.ceil(own.length / 20));
+  let requestedPage = 1;
+  if (reqUrl.searchParams.has('page')) {
+    const rawPage = reqUrl.searchParams.get('page') || '';
+    if (!/^\d+$/.test(rawPage)) {
+      return withSecurityHeaders(new Response(null, {
+        status: 302,
+        headers: { Location: `/pages/${encodeURIComponent(section)}` }
+      }));
+    }
+    const parsedPage = parseInt(rawPage, 10);
+    if (parsedPage < 1) {
+      return withSecurityHeaders(new Response(null, {
+        status: 302,
+        headers: { Location: `/pages/${encodeURIComponent(section)}` }
+      }));
+    }
+    if (parsedPage > pageCount) {
+      const target = pageCount > 1
+        ? `/pages/${encodeURIComponent(section)}?page=${pageCount}`
+        : `/pages/${encodeURIComponent(section)}`;
+      return withSecurityHeaders(new Response(null, {
+        status: 302,
+        headers: { Location: target }
+      }));
+    }
+    if (parsedPage === 1) {
+      return withSecurityHeaders(new Response(null, {
+        status: 301,
+        headers: { Location: `/pages/${encodeURIComponent(section)}` }
+      }));
+    }
+    requestedPage = parsedPage;
+  }
+
   const withQuotes = list => list.map(a => ({ ...a, title: smartQuotes(a.title) }));
-  const requestedPage = parseInt(new URL(request.url).searchParams.get('page'), 10) || 1;
+  const resizeImages = isImageResizeHost(reqUrl.hostname);
+  const canonical = requestedPage > 1
+    ? `${SITE_URL}/pages/${encodeURIComponent(section)}?page=${requestedPage}`
+    : `${SITE_URL}/pages/${encodeURIComponent(section)}`;
 
   // The layout lives in the page (data-layout), so it is read while the page
   // streams through: #section-main comes before every container filled here.
   let front;
   const render = layout => {
-    setImageHost(new URL(request.url).hostname);
     front = renderSectionFront({
-      section, layout, requestedPage,
+      section, layout, requestedPage, resizeImages,
       articles: withQuotes(own),
       latest: withQuotes(otherLists.flatMap(list => list || []))
     });
@@ -39,6 +77,7 @@ export async function onRequestGet({ request, next, params, waitUntil, env }) {
   const toggleHidden = (el, hidden) => hidden ? el.setAttribute('hidden', '') : el.removeAttribute('hidden');
 
   const out = new HTMLRewriter()
+    .on('link[rel="canonical"]', { element(el) { el.setAttribute('href', canonical); } })
     .on('#news-ticker', tickerData(section === 'news' ? own : otherLists[others.indexOf('news')]))
     .on('#section-main', { element(el) { el.setAttribute('data-ssr', ''); render(el.getAttribute('data-layout')); } })
     .on('#section-status', { element(el) { toggleHidden(el, front.statusHidden); el.setInnerContent(front.statusText); } })
@@ -57,3 +96,5 @@ export async function onRequestGet({ request, next, params, waitUntil, env }) {
   response.headers.delete('ETag');
   return withSecurityHeaders(response);
 }
+
+export const onRequestHead = onRequestGet;

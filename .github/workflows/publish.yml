@@ -5,7 +5,7 @@ on:
     - cron: '7,22,37,52 * * * *'
 permissions:
   contents: write
-  pull-requests: read
+  pull-requests: write
   checks: read
 concurrency: scheduled-publication
 jobs:
@@ -18,6 +18,9 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - run: node .github/scripts/publish.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

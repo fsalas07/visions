@@ -33,6 +33,221 @@ function escapeHtml(s) {
   }[c]));
 }
 
+// Validate URLs before placing them in href/src attributes.
+// Relative paths must start with a single "/" and contain no ".." or "\".
+function safeUrl(value, { allowHttp = false, allowMailto = false, allowHash = false } = {}) {
+  const raw = String(value ?? '').trim();
+  if (!raw || /[\u0000-\u001F\u007F\\]/.test(raw)) return '';
+  if (allowHash && /^#[A-Za-z0-9_.:-]*$/.test(raw)) return raw;
+  if (raw.startsWith('/')) {
+    if (raw.startsWith('//')) return '';
+    try {
+      const rawPath = raw.split(/[?#]/)[0];
+      const decodedRaw = decodeURIComponent(rawPath);
+      if (decodedRaw.includes('\\') || /(^|\/)\.\.(\/|$)/.test(rawPath) || /(^|\/)\.\.(\/|$)/.test(decodedRaw)) return '';
+      const parsed = new URL(raw, SITE_URL);
+      const decoded = decodeURIComponent(parsed.pathname);
+      if (parsed.origin !== SITE_URL || decoded.includes('\\') || /(^|\/)\.\.(\/|$)/.test(decoded)) return '';
+      return raw;
+    } catch {
+      return '';
+    }
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:') return parsed.username || parsed.password ? '' : raw;
+    if (allowHttp && parsed.protocol === 'http:') return parsed.username || parsed.password ? '' : raw;
+    if (allowMailto && parsed.protocol === 'mailto:') return raw;
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+const ALLOWED_IFRAME_HOSTS = new Set([
+  'www.canva.com',
+  'flo.uri.sh',
+  'www.youtube.com',
+  'www.youtube-nocookie.com'
+]);
+const ALLOWED_FLOURISH_SCRIPT = 'https://public.flourish.studio/resources/embed.js';
+const ALLOWED_IFRAME_ALLOW = new Set([
+  'fullscreen', 'autoplay', 'encrypted-media', 'picture-in-picture',
+  'clipboard-write', 'accelerometer', 'gyroscope', 'web-share'
+]);
+const SANITIZE_ALLOWED_TAGS = new Set([
+  'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'blockquote', 'pre', 'code', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+  'figure', 'figcaption', 'div', 'span', 'section',
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption',
+  'details', 'summary', 'em', 'strong', 'b', 'i', 'u', 's',
+  'del', 'ins', 'mark', 'small', 'sub', 'sup', 'cite', 'q', 'abbr', 'time',
+  'a', 'img', 'iframe', 'script'
+]);
+const SANITIZE_DROP_TAGS = new Set([
+  'style', 'svg', 'math', 'object', 'embed', 'applet',
+  'form', 'input', 'button', 'select', 'textarea', 'option',
+  'noscript', 'template', 'link', 'meta', 'base', 'title',
+  'head', 'body', 'html', 'frame', 'frameset', 'portal'
+]);
+
+function isAllowedFlourishScript(rawSrc) {
+  const raw = String(rawSrc || '').trim();
+  if (!raw || /[\u0000-\u001F\u007F\\]/.test(raw)) return false;
+  try {
+    const url = new URL(raw);
+    return url.origin === 'https://public.flourish.studio'
+      && url.pathname === '/resources/embed.js'
+      && !url.search && !url.hash && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function allowedIframeSrc(rawSrc) {
+  const raw = String(rawSrc || '').trim();
+  if (!raw || /[\u0000-\u001F\u007F\\]/.test(raw)) return '';
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || url.username || url.password) return '';
+    return ALLOWED_IFRAME_HOSTS.has(url.hostname) ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+// Zero-dependency inert DOM allowlist sanitizer for marked.parse() output.
+function sanitizeHtml(html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = String(html || '');
+
+  function cleanAttrs(el, tag) {
+    const isFlourishDiv = tag === 'div' && el.classList?.contains('flourish-embed');
+    const kept = {};
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = attr.value;
+      if (name === 'class') {
+        const cls = val.split(/\s+/).filter(t => /^[A-Za-z0-9_-]+$/.test(t)).join(' ');
+        if (cls) kept.class = cls;
+      } else if (name === 'title' || name === 'lang' || name === 'dir') {
+        kept[name] = val;
+      } else if (tag === 'a' && name === 'href') {
+        const href = safeUrl(val, { allowHttp: true, allowMailto: true, allowHash: true });
+        if (href) kept.href = href;
+      } else if (tag === 'a' && name === 'target' && val === '_blank') {
+        kept.target = '_blank';
+      } else if (tag === 'a' && name === 'rel') {
+        const rel = val.toLowerCase().split(/\s+/).filter(t => ['noopener', 'noreferrer', 'nofollow'].includes(t));
+        if (rel.length) kept.rel = [...new Set(rel)].join(' ');
+      } else if (tag === 'img' && name === 'src') {
+        const src = safeUrl(val);
+        if (src) kept.src = src;
+      } else if (tag === 'img' && name === 'alt') {
+        kept.alt = val;
+      } else if ((tag === 'img' || tag === 'iframe') && (name === 'width' || name === 'height')) {
+        if (/^\d{1,5}(%|px)?$/.test(val.trim()) && (tag === 'iframe' || /^\d{1,5}$/.test(val.trim()))) {
+          kept[name] = val.trim();
+        }
+      } else if (tag === 'img' && name === 'loading' && (val === 'lazy' || val === 'eager')) {
+        kept.loading = val;
+      } else if (tag === 'img' && name === 'decoding' && ['async', 'sync', 'auto'].includes(val)) {
+        kept.decoding = val;
+      } else if (tag === 'iframe' && name === 'src') {
+        const src = allowedIframeSrc(val);
+        if (src) kept.src = src;
+      } else if (tag === 'iframe' && name === 'frameborder' && (val === '0' || val === '1')) {
+        kept.frameborder = val;
+      } else if (tag === 'iframe' && name === 'scrolling' && ['yes', 'no', 'auto'].includes(val)) {
+        kept.scrolling = val;
+      } else if (tag === 'iframe' && name === 'allowfullscreen') {
+        kept.allowfullscreen = '';
+      } else if (tag === 'iframe' && name === 'allow') {
+        const tokens = val.split(';').map(s => s.trim().toLowerCase()).filter(t => ALLOWED_IFRAME_ALLOW.has(t));
+        if (tokens.length) kept.allow = [...new Set(tokens)].join('; ');
+      } else if (isFlourishDiv && name === 'data-src' && /^[A-Za-z0-9/_-]+$/.test(val) && !/(^|\/)\.\.(\/|$)/.test(val)) {
+        kept['data-src'] = val;
+      } else if (isFlourishDiv && (name === 'data-height' || name === 'data-width') && /^\d{1,5}(%|px)?$/.test(val.trim())) {
+        kept[name] = val.trim();
+      } else if ((tag === 'td' || tag === 'th') && (name === 'colspan' || name === 'rowspan') && /^\d{1,3}$/.test(val)) {
+        kept[name] = val;
+      } else if ((tag === 'td' || tag === 'th') && name === 'scope' && ['row', 'col', 'rowgroup', 'colgroup'].includes(val)) {
+        kept.scope = val;
+      } else if (tag === 'ol' && name === 'start' && /^-?\d{1,6}$/.test(val)) {
+        kept.start = val;
+      } else if (tag === 'ol' && name === 'reversed') {
+        kept.reversed = '';
+      } else if (tag === 'ol' && name === 'type' && /^[1aAiI]$/.test(val)) {
+        kept.type = val;
+      } else if (tag === 'time' && name === 'datetime') {
+        kept.datetime = val;
+      } else if ((tag === 'blockquote' || tag === 'q') && name === 'cite') {
+        const cite = safeUrl(val, { allowHttp: true });
+        if (cite) kept.cite = cite;
+      }
+      el.removeAttribute(attr.name);
+    }
+    if (tag === 'a' && kept.target === '_blank') kept.rel = 'noopener noreferrer';
+    if (tag === 'img' && !kept.src) return false;
+    if (tag === 'iframe') {
+      if (!kept.src) return false;
+      kept.loading = 'lazy';
+      kept.referrerpolicy = 'strict-origin-when-cross-origin';
+    }
+    for (const [k, v] of Object.entries(kept)) el.setAttribute(k, v);
+    return true;
+  }
+
+  function walk(parent) {
+    for (const node of Array.from(parent.childNodes)) {
+      if (node.nodeType === 8) { node.remove(); continue; }
+      if (node.nodeType !== 1) continue;
+      const tag = node.tagName.toLowerCase();
+      if (SANITIZE_DROP_TAGS.has(tag)) { node.remove(); continue; }
+      if (tag === 'script') {
+        if (!isAllowedFlourishScript(node.getAttribute('src')) || node.textContent.trim() !== '') {
+          node.remove();
+          continue;
+        }
+        for (const attr of Array.from(node.attributes)) node.removeAttribute(attr.name);
+        node.setAttribute('src', ALLOWED_FLOURISH_SCRIPT);
+        node.setAttribute('async', '');
+        node.replaceChildren();
+        continue;
+      }
+      if (!SANITIZE_ALLOWED_TAGS.has(tag)) {
+        walk(node);
+        node.replaceWith(...node.childNodes);
+        continue;
+      }
+      if (!cleanAttrs(node, tag)) { node.remove(); continue; }
+      if (tag === 'iframe') { node.replaceChildren(); continue; }
+      walk(node);
+    }
+  }
+
+  walk(tpl.content);
+
+  // Format sanitized article body DOM: captions on standalone titled images,
+  // lazy-loading, and /cdn-cgi/image width caps (avoids brittle HTML regexes).
+  for (const img of Array.from(tpl.content.querySelectorAll('img'))) {
+    const src = img.getAttribute('src') || '';
+    if (src) img.setAttribute('src', cappedSrc(src));
+    if (!img.hasAttribute('loading')) img.setAttribute('loading', 'lazy');
+    if (!img.hasAttribute('decoding')) img.setAttribute('decoding', 'async');
+    const parent = img.parentElement;
+    if (parent && parent.tagName === 'P' && parent.childNodes.length === 1 && img.hasAttribute('title')) {
+      const fig = document.createElement('figure');
+      const cap = document.createElement('figcaption');
+      cap.textContent = img.getAttribute('title');
+      img.removeAttribute('title');
+      fig.append(img, cap);
+      parent.replaceWith(fig);
+    }
+  }
+  return tpl.innerHTML;
+}
+
 // Headlines from the CMS often use straight quotes; show typographic ones.
 // Mirrored in functions/_lib/render.js.
 function smartQuotes(s) {
@@ -86,6 +301,7 @@ function writeCache(key, value) {
 // to leave out the article bodies (search still needs them). A full copy
 // already in the cache serves a listing too.
 async function loadSection(section, { list = false } = {}) {
+  if (!ALL_SECTIONS.includes(section)) return null;
   const fullKey = `articles-${section}`;
   const cacheKey = list ? `articles-list-${section}` : fullKey;
   const cached = readCache(cacheKey) || (list ? readCache(fullKey) : null);
@@ -93,12 +309,10 @@ async function loadSection(section, { list = false } = {}) {
 
   try {
     let articles;
-    if (ALL_SECTIONS.includes(section)) {
-      try {
-        const res = await fetch(`/published/${section}${list ? '-list' : ''}.json`, { signal: AbortSignal.timeout(5000) });
-        if (res.ok) articles = await res.json();
-      } catch { /* Older deployments only have the Worker. */ }
-    }
+    try {
+      const res = await fetch(`/published/${section}${list ? '-list' : ''}.json`, { signal: AbortSignal.timeout(5000) });
+      if (res.ok) articles = await res.json();
+    } catch { /* Older deployments only have the Worker. */ }
     if (!Array.isArray(articles)) {
       const res = await fetch(`${WORKER_URL}?section=${encodeURIComponent(section)}${list ? '&fields=list' : ''}`,
         { signal: AbortSignal.timeout(6000) });
@@ -106,6 +320,7 @@ async function loadSection(section, { list = false } = {}) {
       articles = await res.json();
     }
     if (!Array.isArray(articles)) return null;
+    articles = articles.filter(a => a && typeof a === 'object');
     articles.forEach(a => { a.title = smartQuotes(a.title); });
     writeCache(cacheKey, articles);
     return articles;
@@ -124,17 +339,21 @@ const EDITORIAL_SECTIONS = ['news', 'sports', 'opinion', 'features', 'multimedia
   'arts-culture', 'off-campus', 'campus-announcements'];
 const ALL_SECTIONS = [...EDITORIAL_SECTIONS, 'memorial'];
 
-async function fetchAllArticlesFlat() {
+async function loadAllArticlesFlat() {
   const cacheKey = 'articles-all';
   const cached = readCache(cacheKey);
-  if (cached) return cached;
+  if (cached) return { articles: cached, ok: true };
 
   const lists = await Promise.all(ALL_SECTIONS.map(loadSection));
   const articles = lists.flatMap(list => list || []);
   // Only cache a complete set, so one failed section doesn't hide its
   // articles for the rest of the visit.
   if (lists.every(Boolean)) writeCache(cacheKey, articles);
-  return articles;
+  return { articles, ok: lists.some(Boolean) };
+}
+
+async function fetchAllArticlesFlat() {
+  return (await loadAllArticlesFlat()).articles;
 }
 
 // ── SEARCH MATCHING/RANKING ──
@@ -192,8 +411,9 @@ function tickerStories(articles, now) {
 async function initTicker() {
   const bar = document.getElementById('news-ticker');
   if (!bar) return;
+  const pathSegments = location.pathname.split('/');
   if (document.getElementById('article-container') &&
-      new URLSearchParams(location.search).get('section') === 'memorial') {
+      (new URLSearchParams(location.search).get('section') === 'memorial' || pathSegments[1] === 'memorial')) {
     bar.remove();
     return;
   }
@@ -282,7 +502,7 @@ async function initTicker() {
     ).join('');
     layout();
     // Also retire the alert on a tab left open overnight.
-    if (expires) setTimeout(display, Math.max(0, expires - Date.now()));
+    if (expires) setTimeout(display, Math.max(1000, expires - Date.now() + 50));
   }
 
   toggle.addEventListener('click', () => {
@@ -363,9 +583,12 @@ function initNav() {
   }
 
   // Compare page names without ".html" (Cloudflare Pages serves clean URLs).
-  const pageName = path => (path.split('/').pop() || 'index').replace(/\.html$/, '');
+  const pageName = path => (String(path || '').split(/[?#]/)[0].split('/').pop() || 'index').replace(/\.html$/, '');
   let current = pageName(window.location.pathname);
-  if (document.getElementById('article-container') && location.pathname.split('/')[1] !== 'pages') {
+  const articleContainer = document.getElementById('article-container');
+  if (articleContainer?.hasAttribute('data-static')) {
+    current = '';
+  } else if (articleContainer && location.pathname.split('/')[1] !== 'pages') {
     current = location.pathname.split('/')[1];
     if (current === 'memorial') current = 'obituary';
   } else if (current === 'article') {
@@ -373,7 +596,8 @@ function initNav() {
     if (section) current = section === 'memorial' ? 'obituary' : section;
   }
   document.querySelectorAll('#main-nav a, #utility-nav a, .nav-extras-utility-nav a').forEach(a => {
-    if (pageName(a.getAttribute('href')) === current) a.setAttribute('aria-current', 'page');
+    const href = a.getAttribute('href');
+    if (current && href && href.startsWith('/') && pageName(href) === current) a.setAttribute('aria-current', 'page');
   });
 }
 
@@ -408,9 +632,10 @@ async function renderSearchPage() {
   const term = document.getElementById('archive-term');
   document.querySelectorAll('input[name=q]').forEach(input => { input.value = query; });
   resultsEl.innerHTML = '<p class="page-status" role="status">Searching every section…</p>';
-  const all = await fetchAllArticlesFlat();
+  const { articles: all, ok } = await loadAllArticlesFlat();
   if (!all.length) {
-    resultsEl.textContent = 'The archive is temporarily unavailable. Please try again shortly.';
+    const msg = ok ? 'No stories are available right now.' : 'The archive is temporarily unavailable. Please try again shortly.';
+    resultsEl.innerHTML = `<p class="page-status" role="status">${escapeHtml(msg)}</p>`;
     return;
   }
 
@@ -427,19 +652,29 @@ async function renderSearchPage() {
   if (years.includes(params.get('year'))) year.value = params.get('year');
   term.value = params.get('term') || '';
   if (!term.value) term.value = '';
+  const submitFilter = () => {
+    if (year.form?.requestSubmit) year.form.requestSubmit();
+    else year.form?.submit();
+  };
+  year.addEventListener('change', submitFilter);
+  term.addEventListener('change', submitFilter);
   const period = [term.value, year.value].filter(Boolean).join(' ');
   const filtered = all.filter(a => (!year.value || dates.get(a)?.year === year.value)
     && (!term.value || dates.get(a)?.term === term.value));
   const results = query ? searchArticles(filtered, query)
-    : filtered.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+    : filtered.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
   heading.textContent = query ? `Search results for “${query}”` : 'Story Archive';
   document.title = `${heading.textContent} | The Panther Vision`;
   const count = document.createElement('p');
+  count.id = 'results-count';
   count.className = 'archive-count';
+  count.setAttribute('role', 'status');
+  count.setAttribute('aria-live', 'polite');
   count.textContent = `${results.length} ${results.length === 1 ? 'story' : 'stories'}${period ? ' · ' + period : ''}`;
   if (!results.length) count.textContent += ' · Try another term or clear the filters.';
   resultsEl.replaceChildren(count);
   const more = document.createElement('button');
+  more.type = 'button';
   more.className = 'archive-more';
   more.textContent = 'Show more stories';
   resultsEl.after(more);
@@ -471,19 +706,27 @@ async function renderFilterPage() {
   document.title = `${headingEl.textContent} | The Panther Vision`;
 
   const same = (x, y) => foldForSearch(x) === foldForSearch(y);
-  const matches = value ? (await fetchAllArticlesFlat()).filter(a => a.section !== 'memorial' && (kind === 'author'
+  const { articles: all, ok } = value ? await loadAllArticlesFlat() : { articles: [], ok: true };
+  const matches = value ? all.filter(a => a.section !== 'memorial' && (kind === 'author'
     ? same(a.author, value)
     : (a.tags || []).some(tag => same(tag, value)))) : [];
-  matches.sort((a, b) => new Date(b.date) - new Date(a.date));
+  matches.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
 
   resultsEl.innerHTML = matches.map(a => storyRow(a, a.url, a.section)).join('');
-  emptyEl.style.display = matches.length ? 'none' : 'flex';
+  const emptyText = document.getElementById('filter-empty-text');
+  if (emptyText) {
+    emptyText.textContent = !ok && !matches.length
+      ? 'Stories are temporarily unavailable. Please try again shortly.'
+      : 'No stories found.';
+  }
+  emptyEl.hidden = matches.length > 0;
 }
 
 // ── RELATIVE TIME ──
 // "5 minutes ago", "19 hours ago"; after 24 hours the date ("September 23",
 // plus the year when it isn't the current year), so listings don't mix
 // "5 days ago" with dates.
+const NY_YEAR_FORMAT = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' });
 function timeAgo(dateStr) {
   const date = new Date(dateStr);
   if (isNaN(date)) return '';
@@ -493,8 +736,8 @@ function timeAgo(dateStr) {
     if (seconds < 3600) return ago(Math.max(1, Math.floor(seconds / 60)), 'minute');
     return ago(Math.floor(seconds / 3600), 'hour');
   }
-  const options = { month: 'long', day: 'numeric' };
-  if (date.getFullYear() !== new Date().getFullYear()) options.year = 'numeric';
+  const options = { month: 'long', day: 'numeric', timeZone: 'America/New_York' };
+  if (NY_YEAR_FORMAT.format(date) !== NY_YEAR_FORMAT.format(new Date())) options.year = 'numeric';
   return date.toLocaleDateString('en-US', options);
 }
 
@@ -565,7 +808,7 @@ function renderOpinionSidebar(articles) {
   markUsed(picked);
   const items = picked.map(a => `
     <div class="opinion-article">
-      <h3 class="opinion-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></h3>
+      <h3 class="opinion-headline"><a href="${escapeHtml(safeUrl(a.url))}">${escapeHtml(a.title)}</a></h3>
       <p class="opinion-author">${escapeHtml(a.author)}</p>
     </div>
   `).join('');
@@ -634,8 +877,14 @@ const IMAGE_SIZES = {
 // photo can't be resized here.
 function resizablePath(src) {
   const path = String(src || '').trim();
-  if (!RESIZE_IMAGES || !/^\/assets\/images\/[^?#]+\.(jpe?g|png|webp|avif)$/i.test(path)) return '';
-  try { return encodeURI(decodeURI(path)).replace(/,/g, '%2C'); } catch { return ''; }
+  if (!RESIZE_IMAGES || /[\u0000-\u001F\u007F\\]/.test(path)) return '';
+  if (!/^\/assets\/images\/[^?#]+\.(jpe?g|png|webp|avif)$/i.test(path)) return '';
+  if (/(^|\/)\.\.(\/|$)/.test(path)) return '';
+  try {
+    const decoded = decodeURI(path);
+    if (decoded.includes('\\') || /(^|\/)\.\.(\/|$)/.test(decoded)) return '';
+    return encodeURI(decoded).replace(/,/g, '%2C');
+  } catch { return ''; }
 }
 
 // Story photos: their CSS width is fixed (width: 100%), so the browser can
@@ -661,11 +910,13 @@ function resizeBodyImages(html) {
 }
 
 function storyImage(a, url, lazy, priority, sizes = IMAGE_SIZES.card) {
-  const source = a.image?.trim();
+  const source = safeUrl(a.image);
   if (!source) return '';
+  const href = safeUrl(url);
+  if (!href) return '';
   const loading = lazy ? ' loading="lazy" decoding="async"' : '';
   const fetchPriority = priority ? ' fetchpriority="high"' : lazy ? ' fetchpriority="low"' : '';
-  return `<a href="${escapeHtml(url)}" class="story-thumb"><img src="${escapeHtml(source)}"${responsiveAttrs(source, sizes)} alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
+  return `<a href="${escapeHtml(href)}" class="story-thumb"><img src="${escapeHtml(source)}"${responsiveAttrs(source, sizes)} alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
 }
 
 function storyByline(a, withTime) {
@@ -677,12 +928,13 @@ function storyByline(a, withTime) {
 // Single-section lists (section fronts, More from) pass kicker: false: the
 // kicker would only repeat the page's section, so the time joins the byline.
 function storyRow(a, url, section, { kicker = true } = {}) {
+  const href = safeUrl(url);
   return `
     <article class="story story-row">
-      ${storyImage(a, url, true)}
+      ${storyImage(a, href, true)}
       <div class="story-text">
         ${kicker ? `<div class="story-meta"><span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>` : ''}
-        <h2 class="story-headline"><a href="${escapeHtml(url)}">${escapeHtml(a.title)}</a></h2>
+        <h2 class="story-headline"><a href="${escapeHtml(href)}">${escapeHtml(a.title)}</a></h2>
         ${storyByline(a, !kicker)}
         ${a.summary ? `<p class="story-abstract">${escapeHtml(a.summary)}</p>` : ''}
       </div>
@@ -694,8 +946,9 @@ function storyRow(a, url, section, { kicker = true } = {}) {
 // headline scale: lg 32/34, md 22/24, sm 18/20. The kicker keeps Opinion
 // visibly labeled wherever sections are mixed (top zone).
 function aboveStory(a, { size, image, imageFirst = false, abstract, kicker, heading = 'h3', lazy = false, priority = false }) {
+  const href = safeUrl(a.url);
   const kick = kicker ? ` <span class="meta-divider">|</span> <span class="section-tag">${sectionLabel(a.section)}</span>` : '';
-  const img = image ? storyImage(a, a.url, lazy, priority, IMAGE_SIZES[{ lg: 'lead', md: 'medium' }[size] || 'card']) : '';
+  const img = image ? storyImage(a, href, lazy, priority, IMAGE_SIZES[{ lg: 'lead', md: 'medium' }[size] || 'card']) : '';
   const dek = a.summary && (abstract || image)
     ? `<p class="story-abstract${abstract ? '' : ' story-abstract-without-photo'}">${escapeHtml(a.summary)}</p>`
     : '';
@@ -703,7 +956,7 @@ function aboveStory(a, { size, image, imageFirst = false, abstract, kicker, head
   const note = archive && size === 'sm' ? '<span class="archive-note">From the archive</span>' : '';
   return `
     <article class="story story-above story-${size}${imageFirst ? ' image-first' : ''}">
-      ${note}<${heading} class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></${heading}>
+      ${note}<${heading} class="story-headline"><a href="${escapeHtml(href)}">${escapeHtml(a.title)}</a></${heading}>
       <div class="story-byline">${escapeHtml(a.author)}${kick} <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>
       ${img}
       ${dek}
@@ -717,7 +970,7 @@ function latestBlock(articles) {
     <h3 class="sidebar-subheader">Latest</h3>
     <div class="sidebar-items">${articles.map(a => `
       <article class="story story-hed">
-        <h3 class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></h3>
+        <h3 class="story-headline"><a href="${escapeHtml(safeUrl(a.url))}">${escapeHtml(a.title)}</a></h3>
         ${storyByline(a, false)}
       </article>`).join('')}
     </div>`;
@@ -765,12 +1018,12 @@ async function renderSectionPage() {
     : storyRow(article, article.url, section, { kicker: false })).join('');
   list.innerHTML = `<div class="section-stories">${items}</div>`;
   if (pageCount > 1) {
-    list.innerHTML += `
+    list.insertAdjacentHTML('beforeend', `
       <nav class="section-pagination" aria-label="Section pages">
         ${page > 1 ? `<a href="?page=${page - 1}">‹ Previous</a>` : ''}
         <span>Page ${page} of ${pageCount}</span>
         ${page < pageCount ? `<a href="?page=${page + 1}">Next ›</a>` : ''}
-      </nav>`;
+      </nav>`);
   }
   list.hidden = !mainList.length;
   right.hidden = true;
@@ -841,7 +1094,7 @@ async function fillMoreFromSection() {
 // Give portrait lead photos a layout that preserves the original framing.
 const LEAD_IMAGES = '.top-col-lead .story-img, #section-featured .story-img';
 function markPortraitLead(image) {
-  if (image.naturalHeight > image.naturalWidth) image.closest('.story-above').classList.add('portrait-lead');
+  if (image.naturalHeight > image.naturalWidth) image.closest('.story-above')?.classList.add('portrait-lead');
 }
 document.addEventListener('load', event => {
   if (event.target.matches?.(LEAD_IMAGES)) markPortraitLead(event.target);
@@ -849,6 +1102,7 @@ document.addEventListener('load', event => {
 
 // A missing image should leave the story readable without an empty frame.
 function dropBrokenImage(image) {
+  if (!image || image.tagName !== 'IMG') return;
   // A resized copy failed (e.g. /cdn-cgi/image unavailable): use the original.
   if (image.hasAttribute('srcset')) {
     image.removeAttribute('srcset');
@@ -870,8 +1124,27 @@ document.addEventListener('error', event => dropBrokenImage(event.target), true)
 document.addEventListener('click', e => {
   const btn = e.target.closest && e.target.closest('.copy-link');
   if (!btn) return;
-  const done = () => { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy link'; }, 2000); };
-  if (navigator.clipboard) navigator.clipboard.writeText(btn.dataset.url).then(done, () => {});
+  let status = btn.nextElementSibling;
+  if (!status?.classList.contains('copy-status')) {
+    status = document.createElement('span');
+    status.className = 'copy-status screen-reader-only';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    btn.after(status);
+  }
+  const report = (label, announcement) => {
+    btn.textContent = label;
+    status.textContent = announcement;
+    setTimeout(() => { btn.textContent = 'Copy link'; status.textContent = ''; }, 2000);
+  };
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(btn.dataset.url).then(
+      () => report('Copied', 'Link copied to clipboard'),
+      () => report('Copy failed', 'Could not copy link')
+    );
+  } else {
+    report('Copy unavailable', 'Clipboard is unavailable');
+  }
 });
 
 // Mirrors hasDropCap in functions/pages/article.js: the drop cap only goes on
@@ -907,7 +1180,13 @@ async function renderArticlePage() {
   const params = new URLSearchParams(window.location.search);
   const [, folder, file] = location.pathname.split('/');
   const section = folder === 'pages' ? params.get('section') : folder;
-  const slug = folder === 'pages' ? params.get('slug') : decodeURIComponent(file || '');
+  let slug;
+  try {
+    slug = folder === 'pages' ? params.get('slug') : decodeURIComponent(file || '');
+  } catch {
+    showArticleNotFound(el);
+    return;
+  }
   // Fallback when the server render was unavailable: build the article here.
   try {
     if (!section || !slug) { showArticleNotFound(el); return; }
@@ -926,23 +1205,27 @@ async function renderArticlePage() {
     document.title = `${data.title} | The Panther Vision`;
 
     // Same date format as the server render, so it doesn't change after load.
-    const date = new Date(data.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
-    const hasCover = Boolean(data.image?.trim());
+    const parsedDate = new Date(data.date);
+    const date = Number.isFinite(parsedDate.getTime())
+      ? parsedDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
+      : '';
+    const coverSrc = safeUrl(data.image);
+    const hasCover = Boolean(coverSrc);
     const summary = data.summary?.trim();
     const showDeck = summary && (hasCover || !data.body?.trimStart().startsWith(summary));
     el.innerHTML = `
     <span class="section-tag">${sectionLabel(section)}</span>
     <h1 id="article-headline">${escapeHtml(data.title)}</h1>
     ${showDeck ? `<p id="article-subheadline">${escapeHtml(summary)}</p>` : ''}
-    <p class="author-meta"><span class="article-author">By <a href="/pages/author?name=${encodeURIComponent(data.author)}">${escapeHtml(data.author)}</a></span> <span class="meta-divider">|</span> <span class="article-date">${date}</span> <span class="meta-divider">|</span> <span class="article-reading-time">${readingMinutes(data.body)} min read</span></p>
+    <p class="author-meta"><span class="article-author">By <a href="/pages/author?name=${encodeURIComponent(data.author || '')}">${escapeHtml(data.author)}</a></span>${date ? ` <span class="meta-divider">|</span> <span class="article-date">${date}</span>` : ''} <span class="meta-divider">|</span> <span class="article-reading-time">${readingMinutes(data.body)} min read</span></p>
     ${hasCover ? `<div id="article-hero-img">
       <figure>
-        <img src="${escapeHtml(cappedSrc(data.image))}" alt="${escapeHtml(data.title)}" fetchpriority="high" />
+        <img src="${escapeHtml(cappedSrc(coverSrc))}" alt="${escapeHtml(data.title)}" fetchpriority="high" />
         ${data.image_caption || data.image_credit ? `<figcaption>${escapeHtml(data.image_caption)}${data.image_credit ? `<span class="photo-credit">${escapeHtml(data.image_credit)}</span>` : ''}</figcaption>` : ''}
       </figure>
     </div>` : ''}
     <div id="article-body" data-section="${escapeHtml(section)}">
-      ${resizeBodyImages(addCaptions(marked.parse(data.body || '')).replace(/<img\b(?![^>]*\sloading=)/gi, '<img loading="lazy" decoding="async"'))}
+      ${sanitizeHtml(marked.parse(data.body || ''))}
     </div>
     ${articleExtras(data, section, slug)}`;
 
@@ -950,31 +1233,22 @@ async function renderArticlePage() {
     body.classList.toggle('has-dropcap', hasDropCap(body));
     runAllowedScripts(el);
   } catch {
-    // Network or script-load failure: leave the page as it is.
+    el.innerHTML = '<p role="status">This story is temporarily unavailable. Please try again shortly.</p>';
   } finally {
     fillMoreFromSection();
   }
 }
 
-// Article bodies can contain embed snippets (Flourish, etc.) with <script>
-// tags. Browsers never execute <script> tags inserted via innerHTML, so those
-// embeds do nothing unless each script tag is re-created.
-//
-// Only scripts from the allowlist below are re-created; inline scripts and
-// scripts from any other origin are removed. This is not a sanitizer: the body
-// is still rendered as HTML (embeds need iframes), so other HTML from the CMS,
-// such as event-handler attributes, is trusted as editor content.
+// Article bodies can contain Flourish embed snippets with <script> tags.
+// Browsers never execute <script> tags inserted via innerHTML, so only the
+// exact Flourish embed loader is re-created after sanitizeHtml() runs.
 function runAllowedScripts(el) {
-  const ALLOWED_SCRIPT_ORIGINS = [
-    'https://public.flourish.studio/'
-  ];
-
   el.querySelectorAll('script').forEach(oldScript => {
-    const src = oldScript.src || '';
-    const isAllowed = src && ALLOWED_SCRIPT_ORIGINS.some(origin => src.startsWith(origin));
-    if (isAllowed) {
+    const rawSrc = oldScript.getAttribute('src') || '';
+    if (isAllowedFlourishScript(rawSrc) && oldScript.textContent.trim() === '') {
       const newScript = document.createElement('script');
-      newScript.src = src;
+      newScript.src = ALLOWED_FLOURISH_SCRIPT;
+      newScript.async = true;
       oldScript.replaceWith(newScript);
     } else {
       oldScript.remove();
@@ -986,32 +1260,47 @@ async function renderObituaryPage() {
   const container = document.getElementById('obituary-tributes');
   if (!container) return;
 
-  const articles = await fetchArticles('memorial');
+  const articles = await loadSection('memorial');
   const emptyState = document.getElementById('obituary-empty');
 
-  if (!articles.length) {
-    if (emptyState) emptyState.style.display = 'flex';
+  if (!articles) {
+    if (emptyState) {
+      const msg = emptyState.querySelector('p');
+      if (msg) msg.textContent = 'Tributes are temporarily unavailable. Please try again shortly.';
+      emptyState.hidden = false;
+    }
     return;
   }
 
-  if (emptyState) emptyState.style.display = 'none';
+  if (!articles.length) {
+    if (emptyState) emptyState.hidden = false;
+    return;
+  }
 
-  container.innerHTML = articles.map(a => `
+  if (emptyState) emptyState.hidden = true;
+
+  container.innerHTML = articles.map(a => {
+    const imgSrc = safeUrl(a.image);
+    const parsedDate = new Date(a.date);
+    const dateLabel = Number.isFinite(parsedDate.getTime())
+      ? parsedDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
+      : '';
+    return `
     <div class="tribute-card">
-      ${a.image?.trim()
-        ? `<img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.title)}" class="tribute-img" />`
+      ${imgSrc
+        ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(a.title)}" class="tribute-img" loading="lazy" decoding="async" />`
         : ''
       }
       <div class="tribute-text">
         <span class="tribute-tag">Tribute</span>
-        <a href="/memorial/${encodeURIComponent(a.slug)}">
+        <a href="${escapeHtml(safeUrl(`/memorial/${encodeURIComponent(a.slug)}`))}">
           <h3 class="tribute-headline">${escapeHtml(a.title)}</h3>
         </a>
         <p class="tribute-excerpt">${escapeHtml(a.summary)}</p>
-        <p class="tribute-meta">${escapeHtml(a.author)} <span class="meta-divider">|</span> ${new Date(a.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })}</p>
+        <p class="tribute-meta">${escapeHtml(a.author)}${dateLabel ? ` <span class="meta-divider">|</span> ${dateLabel}` : ''}</p>
       </div>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
 }
 
 // ── INIT ──

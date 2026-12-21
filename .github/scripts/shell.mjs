@@ -4,7 +4,9 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 const home = readFileSync('index.html', 'utf8').replaceAll('\r\n', '\n');
 const shared = ['header','footer'].map(tag => {
   const pattern = new RegExp('<'+tag+' id="site-'+tag+'"[^>]*>[\\s\\S]*?</'+tag+'>');
-  const markup = home.match(pattern)[0]
+  const match = home.match(pattern);
+  if (!match) throw Error('Missing shared <'+tag+' id="site-'+tag+'"> markup in index.html');
+  const markup = match[0]
     .replaceAll('href="index.html"', 'href="/"')
     .replaceAll('src="assets/', 'src="/assets/')
     .replace(/href="pages\/([a-z-]+)\.html"/g, 'href="/pages/$1"');

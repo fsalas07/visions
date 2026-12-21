@@ -2,16 +2,16 @@
 const $=id=>document.getElementById(id);
 const app=$('app'),modal=$('modal');
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-const btn=(text,cmd,id='',cls='alt')=>`<button type="button" class="${cls}" data-cmd="${cmd}" data-id="${id}">${esc(text)}</button>`;
-const submit=(text,action='',cls='')=>`<button type="submit" value="${action}" class="${cls}">${text}</button>`;
-const input=(label,key,value='',type='text',max=150,required=true)=>`<label>${label}<input name="${key}" type="${type}" maxlength="${max}" value="${esc(value)}" ${required?'required':''}></label>`;
-const area=(label,key,value='',rows=3,max=3000)=>`<label>${label}<textarea name="${key}" rows="${rows}" maxlength="${max}">${esc(value)}</textarea></label>`;
-const select=(label,key,list,value)=>`<label>${label}<select name="${key}">${list.map(item=>{
+const btn=(text,cmd,id='',cls='alt')=>`<button type="button" class="${esc(cls)}" data-cmd="${esc(cmd)}" data-id="${esc(id)}">${esc(text)}</button>`;
+const submit=(text,action='',cls='')=>`<button type="submit" value="${esc(action)}" class="${esc(cls)}">${esc(text)}</button>`;
+const input=(label,key,value='',type='text',max=150,required=true)=>`<label>${esc(label)}<input name="${esc(key)}" type="${esc(type)}" maxlength="${esc(max)}" value="${esc(value)}" ${required?'required':''}></label>`;
+const area=(label,key,value='',rows=3,max=3000)=>`<label>${esc(label)}<textarea name="${esc(key)}" rows="${esc(rows)}" maxlength="${esc(max)}">${esc(value)}</textarea></label>`;
+const select=(label,key,list,value)=>`<label>${esc(label)}<select name="${esc(key)}">${list.map(item=>{
   const [id,text]=Array.isArray(item)?item:[item,item];
   return `<option value="${esc(id)}" ${String(id)===String(value)?'selected':''}>${esc(text)}</option>`;
 }).join('')}</select></label>`;
 const site='https://thepanthervision.com';
-const link=(text,path)=>`<a target="_blank" rel="noopener" href="${site+path}">${text} ↗</a>`;
+const link=(text,path)=>`<a target="_blank" rel="noopener noreferrer" href="${esc(site+path)}">${esc(text)} ↗</a>`;
 let data,me,current,view='My desk',filter='All',term='',dirty=false,timer;
 let viewSeq=0,draftSeq=0,savingDraft=false,submittingDraft=false;
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/New_York'});
@@ -22,17 +22,18 @@ const level=u=>data.roles.indexOf(u.role)-1; // Administrator precedes Advisor a
 const manages=(u,s)=>level(u)<3 || (level(u)===3 && u.desk===s.desk);
 const active=()=>data.team.filter(u=>u.active);
 const people=users=>users.map(u=>[u.id,u.name+' · '+u.role]);
+const byDue=(a,b)=>(a.due||'9999-99-99').localeCompare(b.due||'9999-99-99');
 const editing=s=>['Assigned','In progress','Changes requested'].includes(s.stage);
-const late=s=>editing(s)&&s.due<today();
-const tag=s=>`<span class="tag ${['Published','Approved'].includes(s.stage)?'done':''}">${s.stage}</span>`;
-const form=(action,body)=>`<form data-action="${action}">${body}</form>`;
+const late=s=>editing(s)&&Boolean(s.due)&&s.due<today();
+const tag=s=>`<span class="tag ${['Published','Approved'].includes(s.stage)?'done':''}">${esc(s.stage)}</span>`;
+const form=(action,body)=>`<form data-action="${esc(action)}">${body}</form>`;
 function feedback(text){
   const box=$('feedback'); (modal.open?modal:document.body).append(box);
   box.hidden=false;box.textContent=text;clearTimeout(timer);timer=setTimeout(()=>box.hidden=true,6500);
 }
 function close(){document.body.append($('feedback'));modal.close();modal.innerHTML=''}
 function popup(title,content){
-  close();modal.innerHTML=`<div class="tools"><h2>${title}</h2>${btn('Close','close')}</div>`+content;
+  close();modal.innerHTML=`<div class="tools"><h2>${esc(title)}</h2>${btn('Close','close')}</div>`+content;
   modal.showModal();
 }
 modal.oncancel=e=>{e.preventDefault();close()};
@@ -63,7 +64,7 @@ const identity=(email='',readonly=false)=>`<label>Email address<input required n
 const passwordField=(label,newPassword=false,repeat=false)=>`<label>${label}<input type="password" required maxlength="256" name="${repeat?'repeat':'password'}" autocomplete="${newPassword?'new-password':'current-password'}"></label>`;
 const showPasswords='<label class="choice"><input type="checkbox" name="showPasswords">Show password</label>';
 function login(email='',message=''){
-  close();data=me=current=resetInfo=null;dirty=false;savingDraft=false;submittingDraft=false;viewSeq++;draftSeq++;view='My desk';term='';filter='All';
+  revokePhoto();close();data=me=current=resetInfo=null;dirty=false;savingDraft=false;submittingDraft=false;viewSeq++;draftSeq++;view='My desk';term='';filter='All';
   $('nav').innerHTML=$('user').innerHTML='';
   app.innerHTML=`<section class="login"><p class="kicker">Staff access</p><h1>Sign in to your desk</h1>
   ${message?'<p role="status">'+esc(message)+'</p>':''}
@@ -136,16 +137,16 @@ async function dashboard(){
   const seq=++viewSeq;
   const nextData=await api('dashboard');
   if(seq!==viewSeq)return;
-  data=nextData;me=data.me;current=null;
+  revokePhoto();data=nextData;me=data.me;current=null;
   const edit=level(me)<4;
   const pages=['My desk','Stories','Calendar','Staff','Portfolio','Announcements'];
   $('user').innerHTML=`${name(me.id)} · ${esc(me.role)} ${btn('Change password','changePassword')} ${btn('Sign out','logout')}`;
-  $('nav').innerHTML=pages.map((v,i)=>btn(v,'view',i,v===view?'active':'')).join('')+link('Newspaper Builder','/admin/edition')+(edit?link('Decap CMS','/admin/'):'');
+  $('nav').innerHTML=pages.map(v=>`<button type="button" class="${v===view?'active':''}" data-cmd="view" data-view="${esc(v)}">${esc(v)}</button>`).join('')+link('Newspaper Builder','/admin/edition')+(edit?link('Decap CMS','/admin/'):'');
   const all=data.stories;
   const stories=all.filter(s=>!term||s.term===term);
   const mine=stories.filter(s=>s.writer===me.id||s.editor===me.id);
   const review=stories.filter(s=>['Submitted','Pitch'].includes(s.stage) && s.writer!==me.id && manages(me,s));
-  let html=`<div class="tools"><div><small>${esc(me.desk)} · ${today()}</small><h1>${view}</h1></div><div class="row">
+  let html=`<div class="tools"><div><small>${esc(me.desk)} · ${today()}</small><h1>${esc(view)}</h1></div><div class="row">
   ${view==='Staff'&&level(me)<2?btn('Invite staff','staff','',''):''}
   ${btn('Pitch a story','pitch')}${edit?btn('Assign story','assign','',''):''}</div></div>`;
   if(view==='Announcements')html+='<section><div class="tools"><h2>Staff updates</h2>'+ (edit?btn('New announcement','compose','',''):'') +btn('Refresh','back')+'</div>'+noticeList()+'</section>';
@@ -155,11 +156,11 @@ async function dashboard(){
     if(view==='My desk'){
       html+='<div class="stats">'+[['In progress',mine.filter(editing)],['To review',review],['Overdue',stories.filter(late)],['Published',stories.filter(s=>s.stage==='Published')]].map(([label,items])=>'<div><b>'+items.length+'</b>'+label+'</div>').join('')+'</div>';
       html+=`<div class="grid spread"><div>${edit?'<section><h2>Review queue</h2>'+list(review)+'</section>':''}
-        <section><h2>My assignments</h2>${list(mine.filter(s=>!['Published','Declined'].includes(s.stage)).sort((a,b)=>a.due.localeCompare(b.due)))}</section></div>
+        <section><h2>My assignments</h2>${list(mine.filter(s=>!['Published','Declined'].includes(s.stage)).sort(byDue))}</section></div>
         <aside><section><h2>Announcements</h2><div class="row">${edit?btn('New announcement','compose','',''):''}${btn('View all','announcements')}</div>${noticeList(true)}</section>
         <section><h3>Reminders</h3>${data.mail?'Email notifications are enabled. Deadline reminders run daily.':'Email delivery is off. Check your desk for deadlines and review requests.'}</section></aside></div>`;
     }else if(view==='Calendar'){
-      html+='<section><div class="tools"><h2>Coverage deadlines</h2>'+link('Campus events','/pages/events')+'</div>'+list(stories.filter(s=>s.due&&!['Published','Declined'].includes(s.stage)).sort((a,b)=>a.due.localeCompare(b.due)))+'</section>';
+      html+='<section><div class="tools"><h2>Coverage deadlines</h2>'+link('Campus events','/pages/events')+'</div>'+list(stories.filter(s=>s.due&&!['Published','Declined'].includes(s.stage)).sort(byDue))+'</section>';
     }else if(view==='Portfolio'){
       html+='<section><h2>My published work</h2>'+list(stories.filter(s=>s.writer===me.id&&s.stage==='Published'))+'</section>';
     }else{
@@ -191,9 +192,18 @@ function assignment(assign,id){
     area(assign?'Brief or instructions':'Pitch','note')+submit(assign?'Assign story':'Send pitch')));
   modal.querySelector('form').dataset.id=id;
 }
+function snapshotHtml(raw){
+  if(!raw)return '';
+  try{
+    const snap=JSON.parse(raw);
+    return '<details><summary>View version</summary><pre>'+esc((snap?.summary||'')+'\n\n'+(snap?.body||''))+'</pre></details>';
+  }catch{
+    return '<p class="muted">Version snapshot unavailable.</p>';
+  }
+}
 function historyHtml(history){
   return '<h2>History</h2>'+history.map(a=>`<div class="item"><strong>${name(a.actor)}</strong> · ${esc(a.action)}<br><time>${time(a.created)}</time>
-    <p class="note">${esc(a.note)}</p>${a.snapshot?'<details><summary>View version</summary><pre>'+esc(JSON.parse(a.snapshot).summary+'\n\n'+JSON.parse(a.snapshot).body)+'</pre></details>':''}</div>`).join('');
+    <p class="note">${esc(a.note)}</p>${snapshotHtml(a.snapshot)}</div>`).join('');
 }
 async function refreshHistory(storyId,seq,viewToken,expectedVersion){
   try{
@@ -216,11 +226,13 @@ async function openStory(id){
   const seq=++viewSeq;
   const next=await api('open',{id});
   if(seq!==viewSeq)return;
-  current=next;
+  revokePhoto();current=next;
   const {story:s,history}=current;
   const canReview=manages(me,s)&&s.writer!==me.id;
-  const reminder=canReview && editing(s) && person(s.writer)?.email
-    ? '<p><a href="mailto:'+encodeURIComponent(person(s.writer).email)+'?subject='+encodeURIComponent('Panther Vision reminder — '+s.title)+'&amp;body='+encodeURIComponent('Hi '+person(s.writer).name+',\n\nA quick reminder that “'+s.title+'” is due '+s.due+'. Please update your draft or leave a note if you need help.\n\n'+site+'/newsroom')+'">Draft email reminder ↗</a></p>' : '';
+  const writer=person(s.writer);
+  const reminderUrl=writer?.email?'mailto:'+encodeURIComponent(writer.email)+'?subject='+encodeURIComponent('Panther Vision reminder — '+s.title)+'&body='+encodeURIComponent('Hi '+writer.name+',\n\nA quick reminder that “'+s.title+'” is due '+s.due+'. Please update your draft or leave a note if you need help.\n\nhttps://newsroom.thepanthervision.com/'):'';
+  const reminder=canReview && editing(s) && reminderUrl
+    ? '<p><a href="'+esc(reminderUrl)+'">Draft email reminder ↗</a></p>' : '';
   const writing=editing(s)&&me.id===s.writer;
   const publishing=level(me)<3&&s.stage==='Approved'&&canReview;
   app.innerHTML=`<div class="tools">${btn('← Back','back')}<span id="story-stage">${tag(s)}</span>
@@ -248,10 +260,10 @@ async function openStory(id){
 }
 function download(){
   const s=current.story;
-  const fields={title:s.title,author:person(s.writer).name,summary:s.summary,date:new Date().toISOString()};
+  const fields={title:s.title,author:person(s.writer)?.name||'Unknown',summary:s.summary,date:new Date().toISOString()};
   const md='---\n'+Object.entries(fields).map(([k,v])=>k+': '+JSON.stringify(v)).join('\n')+'\n---\n'+s.body+'\n';
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));
-  a.download=s.title.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  a.download=(s.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'story')+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
 }
 const unsaved=()=>dirty||savingDraft||submittingDraft;
 const leave=()=>!unsaved()||confirm(savingDraft||submittingDraft?'A save is still in progress. Leave and discard unsaved draft changes?':'Discard unsaved draft changes?');
@@ -282,7 +294,9 @@ document.onclick=async e=>{
     if(cmd==='download')return download();
     if(cmd==='staff')return staff(+id);
     if(cmd==='reset'){
-      if(!confirm('Email a private password link to '+person(+id).email+'?'))return;
+      const target=person(+id);
+      if(!target?.email)return feedback('Staff email unavailable.');
+      if(!confirm('Email a private password link to '+target.email+'?'))return;
       const result=await api('reset',{id});
       close();feedback(result.accepted?'Password email accepted for delivery.':'Could not send another link. Wait a minute and try again.');return;
     }
@@ -304,7 +318,7 @@ document.onclick=async e=>{
     }
     if(cmd==='logout'){await api('logout');return login()}
     if(cmd==='open')return await openStory(+id);
-    if(cmd==='view'){view=button.textContent;filter='All'}
+    if(cmd==='view'){view=button.dataset.view||view;filter='All'}
     if(cmd==='filter')filter=id;
     await dashboard();
   }catch(err){feedback(err.message)}
@@ -322,7 +336,6 @@ document.onsubmit=async e=>{
     const targets=active().filter(u=>u.id!==me.id&&(body.audience==='all'||(body.audience==='editors'&&level(u)<4)||(body.audience==='individual'&&body.people.includes(u.id))||body.audience===u.desk));
     if(!targets.length)return feedback('Choose at least one active recipient besides yourself.');
     if(!confirm((body.emailStaff?'Post and email':'Post in the newsroom for')+' '+targets.length+' staff member(s)?'))return;
-    view='Announcements';
   }
   if(f.dataset.id!==undefined)body.id=+f.dataset.id;
   else if(current)body.id=current.story.id;
@@ -366,6 +379,7 @@ document.onsubmit=async e=>{
       return;
     }
     if(action==='submit' && (seq!==draftSeq || viewToken!==viewSeq || current?.story.id!==submittedStoryId))return;
+    if(action==='notice')view='Announcements';
     dirty=false;close();
     if(result.id)await openStory(result.id);
     else await dashboard();
@@ -398,30 +412,66 @@ function photoForm(photo,writing){
   return '<section><h2>Featured photo</h2>'+item+upload+'</section>';
 }
 let previousImage;
+function revokePhoto(){
+  if(previousImage){URL.revokeObjectURL(previousImage);previousImage=null;}
+}
 async function loadPhoto(id){
-  const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'image',id})});
-  if(!res.ok || !$('photo') || current?.story.id!==id)return;
-  if(previousImage)URL.revokeObjectURL(previousImage);
-  previousImage=URL.createObjectURL(await res.blob());
-  $('photo').src=$('photoLink').href=previousImage;
+  try{
+    const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'image',id})});
+    if(res.status===401){
+      if(dirty)return feedback('Session expired. Copy your summary and article text before signing in again.');
+      login();return feedback('Sign in again to continue.');
+    }
+    if(!res.ok || !$('photo') || current?.story.id!==id)return;
+    const blob=await res.blob();
+    if(!$('photo') || current?.story.id!==id)return;
+    revokePhoto();
+    previousImage=URL.createObjectURL(blob);
+    $('photo').src=$('photoLink').href=previousImage;
+  }catch{
+    feedback('Could not load the featured photo.');
+  }
 }
 async function uploadPhoto({image,...info}){
-  if(image.size>20000000)throw Error('Choose an image smaller than 20 MB.');
-  const img=await createImageBitmap(image);
-  const ratio=Math.min(1,1800/Math.max(img.width,img.height));
-  const c=document.createElement('canvas');c.width=img.width*ratio;c.height=img.height*ratio;
-  c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close();
-  const blob=await new Promise(resolve=>c.toBlob(resolve,'image/webp',0.82));
-  const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'image/webp','X-Photo':encodeURIComponent(JSON.stringify(info))},body:blob});
-  const result=await res.json();
-  if(!res.ok)throw Error(result.error);
+  if(!image||image.size>20000000)throw Error('Choose an image smaller than 20 MB.');
+  let img,blob;
+  try{
+    img=await createImageBitmap(image);
+    if(!img.width||!img.height||img.width*img.height>40000000)throw Error('Image dimensions are too large. Resize it first.');
+    const ratio=Math.min(1,1800/Math.max(img.width,img.height));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(img.width*ratio));
+    c.height=Math.max(1,Math.round(img.height*ratio));
+    const ctx2d=c.getContext('2d');
+    if(!ctx2d)throw Error('Could not process this image in your browser.');
+    ctx2d.drawImage(img,0,0,c.width,c.height);
+    blob=await new Promise(resolve=>c.toBlob(resolve,'image/webp',0.82));
+  }finally{
+    img?.close?.();
+  }
+  if(!blob)throw Error('Could not convert this image to WebP in your browser.');
+  let res;
+  try{
+    res=await fetch('/api',{method:'POST',headers:{'Content-Type':'image/webp','X-Photo':encodeURIComponent(JSON.stringify(info))},body:blob});
+  }catch{
+    throw Error('Network error while uploading the photo. Try again when connected.');
+  }
+  const result=await res.json().catch(()=>({}));
+  if(res.status===401){
+    if(dirty)throw Error('Session expired. Copy your summary and article text before signing in again.');
+    login();throw Error('Sign in again to continue.');
+  }
+  if(!res.ok)throw Error(result.error||'Unable to upload photo ('+res.status+').');
   return result;
 }
 function decap(s,photo){
-  const params=new URLSearchParams({title:s.title,author:person(s.writer).name,summary:s.summary,body:s.body,image_caption:photo?.caption||'',image_credit:photo?.credit||''});
+  const writerName=person(s.writer)?.name||'Unknown';
+  const caption=photo?.caption||'',credit=photo?.credit||'';
+  const params=new URLSearchParams({title:s.title,author:writerName,summary:s.summary,body:s.body,image_caption:caption,image_credit:credit});
   const base='/admin/#/collections/'+s.desk+'/new';
   const fragment=base+'?'+params.toString().replaceAll('+','%20');
-  if(fragment.length>60000 || /<\/?[a-z]|javascript:|data:/i.test(s.body))return link('Open Decap',base);
+  const fields=[s.title,writerName,s.summary,s.body,caption,credit];
+  if(fragment.length>60000 || fields.some(v=>/<\/?[a-z]|javascript:|data:|vbscript:/i.test(String(v||''))))return link('Open Decap',base);
   return link('Fill in Decap',fragment)+'<p class="muted">Sign in to Decap first. This puts the approved text in the new tab’s address fragment and browser history. Upload the photo separately.</p>';
 }
 

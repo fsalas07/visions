@@ -1,45 +1,19 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
     <title>The Panther Vision | Newsroom</title>
     <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/favicon.png?v=2" type="image/png" sizes="192x192" />
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
-    <style>
-      #dashboard-tools {
-        position: fixed;
-        right: 16px;
-        bottom: max(16px, env(safe-area-inset-bottom));
-        z-index: 50;
-        display: grid;
-        justify-items: end;
-        gap: 8px;
-      }
-      #dashboard-tools a {
-        display: inline-flex;
-        align-items: center;
-        gap: 9px;
-        padding: 13px 16px;
-        color: white;
-        background: #ac1017;
-        border-radius: 6px;
-        box-shadow: 0 2px 8px #0003;
-        font: 600 14px/1.3 system-ui, sans-serif;
-        text-decoration: none;
-      }
-      #dashboard-tools a:hover { background: #820e14 }
-      #dashboard-tools a:focus-visible { outline: 3px solid #1175be; outline-offset: 3px }
-      #dashboard-tools #newsroom-link { background: #202429 }
-      #dashboard-tools #newsroom-link:hover { background: #404449 }
-      #dashboard-tools[hidden], body:has([role="dialog"],dialog[open]) #dashboard-tools { display: none }
-    </style>
+    <link rel="stylesheet" href="/admin/admin.css?v=1" />
   </head>
   <body>
     <div id="dashboard-tools">
-    <a id="newsroom-link" href="https://thepanthervision.com/newsroom" target="_blank" rel="noopener">Staff Newsroom ↗</a>
+    <a id="newsroom-link" href="https://newsroom.thepanthervision.com/" target="_blank" rel="noopener">Staff Newsroom ↗</a>
     <a id="edition-link" href="/admin/edition" target="_blank" rel="noopener" aria-label="Newspaper Builder (opens in a new tab)">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
         <path d="M4 21h16a2 2 0 0 0 2-2V7h-4M4 21a2 2 0 0 1-2-2V3h16v16a2 2 0 0 0 2 2M5 7h10M5 17h10M11 11h4m-4 3h4"/>
@@ -48,17 +22,8 @@
       Newspaper Builder ↗
     </a>
     </div>
-    <script>
-      // Keep the shortcut clear of Decap's editor and media picker.
-      function showDashboardTools() {
-        const route = location.hash.split('?')[0];
-        document.getElementById('dashboard-tools').hidden =
-          !/^(#\/?|#\/collections\/[^/]+\/?|)$/.test(route);
-      }
-      window.addEventListener('hashchange', showDashboardTools);
-      showDashboardTools();
-    </script>
+    <script src="/admin/admin.js?v=1"></script>
     <script src="https://unpkg.com/decap-cms@3.17.3/dist/decap-cms.js" integrity="sha384-RWRzuHfiZSWCt3nEvG7B0v3cMgM1C2UuJmgBSL92GQh4uXmNSkbcthql/mNBqvjr" crossorigin="anonymous"></script>
-    <script src="/admin/calendar-widget.js?v=1"></script>
+    <script src="/admin/calendar-widget.js?v=2"></script>
   </body>
 </html>

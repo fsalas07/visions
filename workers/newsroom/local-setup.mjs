@@ -27,7 +27,8 @@ function validateSyntheticEmail(rawEmail) {
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) || email.length > 254) {
     throw new Error('Enter one valid synthetic email address.');
   }
-  if (email.endsWith('@pccc.edu') || email.endsWith('@thepanthervision.com')) {
+  const domain = email.slice(email.lastIndexOf('@') + 1);
+  if (domain === 'pccc.edu' || domain.endsWith('.pccc.edu') || domain === 'thepanthervision.com' || domain.endsWith('.thepanthervision.com')) {
     throw new Error('Use a synthetic email address (for example admin@example.test) for local setup.');
   }
   return email;
@@ -106,12 +107,15 @@ export function bootstrapLocalDatabase({
   }
 }
 
+const ALLOWED_FLAGS = new Set(['db', 'persist-to', 'origin', 'email', 'name', 'desk', 'ttl']);
+
 function parseArgs(argv) {
-  const opts = {};
+  const opts = Object.create(null);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) throw new Error('Unexpected argument: ' + arg);
     const key = arg.slice(2);
+    if (!ALLOWED_FLAGS.has(key)) throw new Error('Unknown option: --' + key);
     const val = argv[++i];
     if (val === undefined) throw new Error('Missing value for --' + key);
     opts[key] = val;

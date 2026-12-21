@@ -8,7 +8,27 @@ const id = a => a.section + '/' + a.slug;
 const key = 'pv-print-draft';
 const masthead = '/assets/images/panther-vision-masthead-clean.svg';
 let stories = [], selected = [], warnings = new Set();
-const dateText = date => new Date(date).toLocaleDateString('en-US',{month:'long', day:'numeric', year:'numeric', timeZone:'America/New_York'});
+const dateText = date => {
+  const d = new Date(date);
+  return Number.isFinite(d.getTime())
+    ? d.toLocaleDateString('en-US',{month:'long', day:'numeric', year:'numeric', timeZone:'America/New_York'})
+    : '';
+};
+function isLocalAsset(src, prefix = '/assets/images/') {
+  if (typeof src !== 'string') return false;
+  const raw = src.trim();
+  if (!raw.startsWith(prefix) || raw.startsWith('//') || /[\\\u0000-\u001F\u007F]/.test(raw)) return false;
+  if (/(^|\/)\.\.(\/|$)/.test(raw)) return false;
+  try {
+    const rawPath = raw.split(/[?#]/)[0];
+    const decodedRaw = decodeURIComponent(rawPath);
+    if (!decodedRaw.startsWith(prefix) || decodedRaw.includes('\\') || /(^|\/)\.\.(\/|$)/.test(decodedRaw)) return false;
+    const parsed = new URL(raw, location.origin);
+    const decoded = decodeURIComponent(parsed.pathname);
+    return parsed.origin === location.origin && parsed.pathname.startsWith(prefix)
+      && decoded.startsWith(prefix) && !decoded.includes('\\') && !/(^|\/)\.\.(\/|$)/.test(decoded);
+  } catch { return false; }
+}
 
 function node(tag, cls, text) {
   const el = document.createElement(tag);
@@ -18,6 +38,7 @@ function node(tag, cls, text) {
 }
 function action(text, fn, disabled = false) {
   const button = node('button','',text);
+  button.type = 'button';
   button.disabled = disabled;
   button.onclick = fn;
   return button;
@@ -58,14 +79,16 @@ function filter() {
   for (const a of list) {
     const item = node('article','item');
     const info = node('div');
-    if (a.image?.startsWith('/assets/')) {
+    if (isLocalAsset(a.image, '/assets/')) {
       const img = node('img');
       img.alt = ''; img.loading = 'lazy'; img.src = a.image;
       img.onerror = () => img.remove();
       item.append(img);
     }
+    const bodyText = String(a.body || '').trim();
+    const wordCount = bodyText ? bodyText.split(/\s+/).length : 0;
     info.append(node('span','section',name(a.section)+' · '+dateText(a.date)),node('b','',a.title),
-      node('small','',a.author+' · '+a.body.trim().split(/\s+/).length.toLocaleString()+' words'));
+      node('small','',a.author+' · '+wordCount.toLocaleString()+' words'));
     const picked = selected.includes(a);
     const button = action(picked?'Added ✓':'+ Add',()=>{
       selected = picked ? selected.filter(b=>b!==a) : [...selected,a];
@@ -101,7 +124,7 @@ async function init() {
 
 // Only text and local photos enter the issue, never HTML or embed scripts from a story.
 async function photo(src, caption, alt) {
-  if (!src || !src.startsWith('/assets/images/')) {
+  if (!isLocalAsset(src, '/assets/images/')) {
     if (src) warnings.add('External media omitted.');
     return null;
   }
@@ -117,9 +140,9 @@ async function photo(src, caption, alt) {
 
 async function prepare(a) {
   const template = document.createElement('template');
-  template.innerHTML = marked.parse(a.body);
+  template.innerHTML = marked.parse(String(a.body || ''));
   const body = [];
-  const cover = await photo(a.image,[a.image_caption,a.image_credit].filter(Boolean).join(' · '));
+  const cover = await photo(a.image,[a.image_caption,a.image_credit].filter(Boolean).join(' · '), a.image_caption || a.title);
   template.content.querySelectorAll('.web-action').forEach(el=>el.remove());
   template.content.querySelectorAll('script, style, iframe, video, object').forEach(el=>{
     warnings.add('Online embeds omitted.'); el.remove();
@@ -203,14 +226,14 @@ function typeset(prepared, logo) {
     col.append(block);
     if (!fits()) throw Error('An item is too tall in “'+story.a.title+'”. Try a larger paper size.');
   }
-  // Split at the last whole word that fits. No truncation or shrinking to a page limit.
+  // Split at the last whole word that fits (or character-split an oversized word). No truncation.
   function paragraph(block) {
     let text = block.textContent;
     while (text) {
       block.textContent = text;
       col.append(block);
       if (fits()) return;
-      const words = text.split(' ');
+      const words = text.split(/\s+/);
       let low=0, high=words.length;
       while (low+1 < high) {
         const mid=Math.floor((low+high)/2);
@@ -220,9 +243,22 @@ function typeset(prepared, logo) {
       }
       if (low && low<words.length && words.length-low<4) low=Math.max(0,words.length-4);
       if (low < 5 && col.childElementCount>1) { block.remove(); advance(); continue; }
-      if (!low) throw Error('Cannot split a long word in “'+story.a.title+'”.');
-      block.textContent = words.slice(0,low).join(' ');
-      text = words.slice(low).join(' ');
+      if (!low) {
+        const firstWord = words[0] || '';
+        let cl=0, ch=firstWord.length;
+        while (cl+1 < ch) {
+          const mid=Math.floor((cl+ch)/2);
+          block.textContent = firstWord.slice(0,mid);
+          if (fits()) cl=mid;
+          else ch=mid;
+        }
+        if (!cl) throw Error('Cannot fit content in “'+story.a.title+'”.');
+        block.textContent = firstWord.slice(0,cl);
+        text = (firstWord.slice(cl) + ' ' + words.slice(1).join(' ')).trim();
+      } else {
+        block.textContent = words.slice(0,low).join(' ');
+        text = words.slice(low).join(' ');
+      }
       advance();
       block = node('p',block.className);
     }
@@ -275,7 +311,8 @@ function reader() {
   $('print').onclick=()=>window.print();
   window.onresize=()=>show(current);
   document.onkeydown=e=>{
-    if ($('reader').hidden) return;
+    if ($('reader').hidden || zoom || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target?.closest?.('input, textarea, select, button, [contenteditable], dialog')) return;
     if (e.key==='ArrowRight') $('next').click();
     if (e.key==='ArrowLeft') $('prev').click();
   };
@@ -310,13 +347,16 @@ async function download() {
     if (!resources.has(src)) resources.set(src,await embed(src));
     img.src=resources.get(src);
   }
-  let css=await (await fetch('/css/edition.css?v=1')).text();
-  for (const [,src] of css.matchAll(/url\((\/assets\/fonts\/[^)]+)\)/g)) css=css.replace(src,await embed(src));
+  const cssHref = document.querySelector('link[rel="stylesheet"][href^="/css/edition.css"]')?.getAttribute('href') || '/css/edition.css';
+  let css=await (await fetch(cssHref)).text();
+  for (const [,src] of [...css.matchAll(/url\((\/assets\/fonts\/[^)]+)\)/g)]) css=css.replaceAll(src,await embed(src));
+  const safeNum = String($('number').value || '1').replace(/[^0-9A-Za-z-]+/g, '-');
+  const safeDate = String($('date').value || '').replace(/[^0-9-]+/g, '');
   const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Panther Vision</title><style>'+
     css+$('page-size').textContent+'</style><body>'+copy.outerHTML+'<script>('+reader.toString()+')();</script></body></html>';
   const a=node('a');
   a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));
-  a.download='Panther-Vision-'+$('date').value+'-No-'+$('number').value+'.html';
+  a.download='Panther-Vision-'+(safeDate||'issue')+'-No-'+(safeNum||'1')+'.html';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }

@@ -94,7 +94,7 @@ function stripComment(s) {
 
 function parseFrontmatterBlock(rawBlock) {
   const lines = rawBlock.split('\n');
-  const data = {};
+  const data = Object.create(null);
   let i = 0;
 
   while (i < lines.length) {
@@ -205,7 +205,8 @@ function byDateDesc(a, b) {
 
 const CORS_HEADERS = {
   'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*'
+  'Access-Control-Allow-Origin': '*',
+  'X-Content-Type-Options': 'nosniff'
 };
 
 function jsonResponse(body, status, cacheSeconds) {
@@ -216,24 +217,44 @@ function jsonResponse(body, status, cacheSeconds) {
 
 // -- IN-MEMORY CACHE --
 // workers.dev has no edge cache, so successful GitHub results are kept in the
-// isolate's memory for a minute. Without this every visitor costs one GitHub
-// API call per section, which runs into GitHub's hourly rate limit.
+// isolate's memory for a minute. Section listings, single articles, and 404s
+// use separate maps so rotating nonexistent slugs cannot evict hot listings.
 const CACHE_TTL_MS = 60 * 1000;
-const memoryCache = new Map();
+const SECTION_CACHE_MAX = 20;
+const ARTICLE_CACHE_MAX = 400;
+const NEGATIVE_CACHE_MAX = 500;
+const FETCH_TIMEOUT_MS = 5000;
 
-const CACHE_MAX_ENTRIES = 500;
+const sectionCache = new Map();
+const articleCache = new Map();
+const negativeCache = new Map();
 
-// Successes and 404s are cached, so repeated bad requests do not each cost a
-// GitHub call. Other errors (rate limit, outage) are retried next time.
-async function cached(key, load) {
-  const hit = memoryCache.get(key);
-  if (hit && hit.expires > Date.now()) return hit.value;
-  const value = await load();
-  if (value.status === null || value.status === 404) {
-    // Map keeps insertion order, so the first key is the oldest.
-    if (memoryCache.size >= CACHE_MAX_ENTRIES) memoryCache.delete(memoryCache.keys().next().value);
-    memoryCache.set(key, { value, expires: Date.now() + CACHE_TTL_MS });
+function cacheGet(map, key) {
+  const hit = map.get(key);
+  if (!hit) return null;
+  if (hit.expires <= Date.now()) {
+    map.delete(key);
+    return null;
   }
+  return hit.value;
+}
+
+function cacheSet(map, maxEntries, key, value) {
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= maxEntries) map.delete(map.keys().next().value);
+  map.set(key, { value, expires: Date.now() + CACHE_TTL_MS });
+}
+
+// Successes go into the caller's positive cache; 404s go into negativeCache.
+// Transient errors (rate limit, outage) are retried next time.
+async function cached(posMap, posMax, key, load) {
+  const hit = cacheGet(posMap, key);
+  if (hit) return hit;
+  const neg = cacheGet(negativeCache, key);
+  if (neg) return neg;
+  const value = await load();
+  if (value.status === null) cacheSet(posMap, posMax, key, value);
+  else if (value.status === 404) cacheSet(negativeCache, NEGATIVE_CACHE_MAX, key, value);
   return value;
 }
 
@@ -251,6 +272,7 @@ const RAW_BASE = 'https://raw.githubusercontent.com/fsalas07/visions/main/_artic
 async function fetchRepoObject(path, fields, env) {
   const res = await fetch('https://api.github.com/graphql', {
     method: 'POST',
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: {
       'Authorization': `bearer ${env.GITHUB_TOKEN}`,
       'Content-Type': 'application/json',
@@ -290,7 +312,10 @@ async function fetchSectionArticles(section, env) {
     let text = e.object && e.object.text;
     // GraphQL leaves out the text of very large files; fetch those directly.
     if (text == null || e.object.isTruncated) {
-      const fileRes = await fetch(`${RAW_BASE}/${section}/${encodeURIComponent(e.name)}`);
+      const fileRes = await fetch(`${RAW_BASE}/${section}/${encodeURIComponent(e.name)}`, {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: { 'User-Agent': 'visions-app' }
+      });
       if (!fileRes.ok) return null;
       text = await fileRes.text();
     }
@@ -310,13 +335,28 @@ async function fetchSingleArticle(section, slug, env) {
   if (!blob) return { article: null, status: 404 };
   let text = blob.text;
   if (text == null || blob.isTruncated) {
-    const res = await fetch(`${RAW_BASE}/${section}/${encodeURIComponent(slug)}.md`);
+    const res = await fetch(`${RAW_BASE}/${section}/${encodeURIComponent(slug)}.md`, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers: { 'User-Agent': 'visions-app' }
+    });
     if (!res.ok) return { article: null, status: res.status };
     text = await res.text();
   }
   const article = parseArticleFile(text, section, slug);
   if (!article) return { article: null, status: 500 };
   return { article, status: null };
+}
+
+// Rejects control chars, whitespace, path separators, query/fragment/git chars,
+// and all-dot names while preserving legacy Unicode apostrophe (U+2019).
+const INVALID_SLUG_RE = /[\x00-\x1f\x7f\s/\\:?#%<>"'|*[\]{}]|^\.+$/;
+
+function upstreamErrorResponse(status) {
+  if (status === 404) return jsonResponse({ error: 'Article not found' }, 404);
+  if (status === 400) return jsonResponse({ error: 'Invalid request' }, 400);
+  if (status === 429) return jsonResponse({ error: 'Upstream rate limit exceeded' }, 429);
+  if (status === 500) return jsonResponse({ error: 'Malformed article file' }, 500);
+  return jsonResponse({ error: 'Upstream GitHub error' }, status >= 400 && status <= 599 ? status : 502);
 }
 
 async function handle(request, env) {
@@ -334,48 +374,77 @@ async function handle(request, env) {
 
   // Section folders are lowercase slugs; slugs are file names. Rejecting
   // anything else keeps requests inside _articles/.
-  if (!/^[a-z0-9-]+$/.test(section) || (slug !== null && (!slug || slug.length > 200 || /[\/\\]|^\.+$/.test(slug)))) {
+  if (!/^[a-z0-9-]+$/.test(section) || (slug !== null && (!slug || slug.length > 200 || INVALID_SLUG_RE.test(slug)))) {
     return jsonResponse({ error: 'Invalid section or slug' }, 400);
   }
   if (!SECTIONS.has(section)) return jsonResponse({ error: 'Article not found' }, 404);
+
+  let limit = null;
+  if (!slug && url.searchParams.has('limit')) {
+    const rawLimit = url.searchParams.get('limit') || '';
+    if (!/^\d+$/.test(rawLimit)) return jsonResponse({ error: 'Invalid limit parameter (expected 1-100)' }, 400);
+    limit = parseInt(rawLimit, 10);
+    if (limit < 1 || limit > 100) return jsonResponse({ error: 'Invalid limit parameter (expected 1-100)' }, 400);
+  }
+
+  if (!env?.GITHUB_TOKEN) {
+    return jsonResponse({ error: 'API misconfigured' }, 503);
+  }
 
   // -- SINGLE ARTICLE MODE --
   if (slug) {
     // If the section listing is already cached, answer from it: a loop of
     // random slugs then costs no GitHub calls at all.
-    const listing = memoryCache.get(`section:${section}`);
-    if (listing && listing.expires > Date.now() && listing.value.status === null) {
-      const found = listing.value.articles.find(a => a.slug === slug);
+    const listing = cacheGet(sectionCache, `section:${section}`);
+    if (listing && listing.status === null) {
+      const found = listing.articles.find(a => a.slug === slug);
       return found ? jsonResponse(found, 200, 60) : jsonResponse({ error: 'Article not found' }, 404);
     }
-    const { article, status } = await cached(`article:${section}/${slug}`, () => fetchSingleArticle(section, slug, env));
-    if (status === 500) return jsonResponse({ error: 'Malformed article file' }, 500);
-    if (status) return jsonResponse({ error: 'Article not found' }, status);
+    const { article, status } = await cached(articleCache, ARTICLE_CACHE_MAX, `article:${section}/${slug}`, () => fetchSingleArticle(section, slug, env));
+    if (status) return upstreamErrorResponse(status);
     return jsonResponse(article, 200, 60);
   }
 
   // -- SECTION LISTING MODE --
-  const { articles, status } = await cached(`section:${section}`, () => fetchSectionArticles(section, env));
-  if (status) return jsonResponse({ error: 'Upstream GitHub error' }, status);
-  const limit = parseInt(url.searchParams.get('limit'), 10);
-  let list = limit > 0 ? articles.slice(0, Math.min(limit, 100)) : articles;
+  const { articles, status } = await cached(sectionCache, SECTION_CACHE_MAX, `section:${section}`, () => fetchSectionArticles(section, env));
+  if (status) return upstreamErrorResponse(status);
+  let list = limit !== null ? articles.slice(0, limit) : articles;
   // Listings never show the body; leaving it out shrinks News from ~545 KB.
   if (url.searchParams.get('fields') === 'list') list = list.map(({ body, ...meta }) => meta);
   return jsonResponse(list, 200, 60);
 }
 
+// Normalizes the edge cache key to allowlisted query params so arbitrary extra
+// parameters (e.g. ?section=news&bust=1) cannot bypass the cache.
+function buildCacheKey(request) {
+  const url = new URL(request.url);
+  const canonical = new URL(url.origin + url.pathname);
+  const section = url.searchParams.get('section');
+  const slug = url.searchParams.get('slug');
+  const fields = url.searchParams.get('fields');
+  const limit = url.searchParams.get('limit');
+  if (section !== null) canonical.searchParams.set('section', section);
+  if (slug !== null) canonical.searchParams.set('slug', slug);
+  else {
+    if (fields === 'list') canonical.searchParams.set('fields', 'list');
+    if (limit !== null) canonical.searchParams.set('limit', limit);
+  }
+  return new Request(canonical.href);
+}
+
 // -- EDGE CACHE --
 // Successful GETs are also stored in Cloudflare's edge cache for 60 seconds
-// (the Cache-Control above), keyed by the full URL. This only takes effect
+// (the Cache-Control above), keyed by the normalized URL. This only takes effect
 // once the Worker runs on a custom domain or route: on *.workers.dev the
 // Cache API does nothing, and the in-memory cache above is all there is.
 async function handleWithEdgeCache(request, env, ctx) {
   if (request.method !== 'GET') return handle(request, env);
   const cache = caches.default;
-  const hit = await cache.match(request);
+  const cacheKey = buildCacheKey(request);
+  const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const response = await handle(request, env);
-  if (response.status === 200) ctx.waitUntil(cache.put(request, response.clone()));
+  if (response.status === 200) ctx.waitUntil(cache.put(cacheKey, response.clone()));
   return response;
 }
 

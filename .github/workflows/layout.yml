@@ -14,6 +14,9 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - run: npm install --no-save --ignore-scripts playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node .github/scripts/layout.cjs

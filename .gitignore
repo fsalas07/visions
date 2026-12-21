@@ -9,3 +9,13 @@ _reference/
 
 workers/newsroom/.wrangler/
 workers/newsroom/.dev.vars*
+
+SONNET_HANDOFF.md
+_withdrawn/
+_migration/
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.pem
+*.key

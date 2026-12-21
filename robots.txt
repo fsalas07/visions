@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /admin/
+Disallow: /published/
 
 Sitemap: https://thepanthervision.com/sitemap.xml

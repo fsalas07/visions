@@ -17,15 +17,65 @@ function check(ok,message='You do not have permission for this action.',status=4
   if(!ok) throw Response.json({error:message},{status});
 }
 function field(value,max=150,optional=false){
-  const s=String(value??'').trim();
+  check(value===undefined||value===null||typeof value==='string','Check required fields and length limits.',400);
+  const s=(value??'').trim();
   check((optional||s) && s.length<=max,'Check required fields and length limits.',400);
   return s;
 }
 const emailOf = v => {
   const s=field(v,254).toLowerCase();
-  check(/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(s),'Enter one email address.',400);
+  check(!/[\x00-\x1f\x7f]/.test(s) && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(s),'Enter one email address.',400);
   return s;
 };
+function validDate(due){
+  const m=due.match(/^(\d{4})-(\d\d)-(\d\d)$/);
+  if(!m)return false;
+  const y=+m[1],mo=+m[2],d=+m[3];
+  const dt=new Date(Date.UTC(y,mo-1,d));
+  return dt.getUTCFullYear()===y && dt.getUTCMonth()===mo-1 && dt.getUTCDate()===d;
+}
+async function readBoundedBytes(stream,max,errorStatus=413,errorMessage='Request too large.'){
+  if(!stream)return new Uint8Array(0);
+  const reader=stream.getReader();
+  const chunks=[];
+  let total=0;
+  while(true){
+    const {done,value}=await reader.read();
+    if(done)break;
+    total+=value.byteLength;
+    if(total>max){
+      await reader.cancel().catch(()=>{});
+      throw Response.json({error:errorMessage},{status:errorStatus});
+    }
+    chunks.push(value);
+  }
+  const out=new Uint8Array(total);
+  let offset=0;
+  for(const c of chunks){out.set(c,offset);offset+=c.byteLength;}
+  return out;
+}
+function checkContentLength(req,max){
+  const raw=req.headers.get('Content-Length');
+  if(raw===null)return;
+  const n=Number(raw);
+  check(raw.trim()!=='' && Number.isInteger(n) && n>=0,'Invalid Content-Length.',400);
+  check(n<=max,'Request too large.',413);
+}
+function parseObjectJson(text,label){
+  let value;
+  try{value=JSON.parse(text);}catch{throw Response.json({error:'Invalid '+label+'.'},{status:400});}
+  check(value!==null && typeof value==='object' && !Array.isArray(value),'Invalid '+label+'.',400);
+  return value;
+}
+function isValidWebp(bytes){
+  if(bytes.byteLength<16)return false;
+  const ascii=(start,end)=>String.fromCharCode(...bytes.subarray(start,end));
+  if(ascii(0,4)!=='RIFF' || ascii(8,12)!=='WEBP')return false;
+  const chunkSize=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(4,true);
+  if(chunkSize!==bytes.byteLength-8)return false;
+  const vp8=ascii(12,16);
+  return vp8==='VP8 '||vp8==='VP8L'||vp8==='VP8X';
+}
 const now=()=>Math.floor(Date.now()/1000);
 const cookie=(token,age)=>({'Set-Cookie':'__Host-newsroom='+token+'; Max-Age='+age+'; Secure; HttpOnly; Path=/; SameSite=Strict'});
 async function api(req,env,ctx){
@@ -35,22 +85,38 @@ async function api(req,env,ctx){
   const uploading=req.headers.get('Content-Type')==='image/webp';
   check(req.method==='POST' && req.headers.get('Origin')===new URL(req.url).origin &&
     (uploading || req.headers.get('Content-Type')==='application/json'));
-  check(Number(req.headers.get('Content-Length'))<=(uploading?800000:160000),'Request too large.',413);
-  const b=uploading?{...JSON.parse(decodeURIComponent(req.headers.get('X-Photo'))),action:'photo'}:await req.json();
+  checkContentLength(req,uploading?800000:160000);
+  let b;
+  if(uploading){
+    const rawMeta=req.headers.get('X-Photo');
+    check(rawMeta!==null && rawMeta.length<=8192,'Missing photo metadata.',400);
+    let decodedMeta;
+    try{decodedMeta=decodeURIComponent(rawMeta);}catch{throw Response.json({error:'Invalid photo metadata.'},{status:400});}
+    b={...parseObjectJson(decodedMeta,'photo metadata'),action:'photo'};
+  }else{
+    const rawBytes=await readBoundedBytes(req.body,160000);
+    let text;
+    try{text=new TextDecoder('utf-8',{fatal:true}).decode(rawBytes);}catch{throw Response.json({error:'Invalid request body.'},{status:400});}
+    b=parseObjectJson(text,'request body');
+  }
   const action=b.action;
-  const digest=await hash(req.headers.get('Cookie')?.match(/(?:^|; *)__Host-newsroom=([a-f0-9]{40})(?:;|$)/)?.[1]||'');
+  const cookieToken=req.headers.get('Cookie')?.match(/(?:^|; *)__Host-newsroom=([a-f0-9]{40}|[a-f0-9]{64})(?:;|$)/)?.[1]||'';
+  const digest=cookieToken?await hash(cookieToken):'';
   if(action==='logout'){
-    await q('DELETE FROM sessions WHERE digest=?',digest).run();
+    if(digest)await q('DELETE FROM sessions WHERE digest=?',digest).run();
     return Response.json({},{headers:cookie('',0)});
   }
   if(['salt','login','forgot','link','setPassword'].includes(action)){
     return authenticate(req,env,ctx,b,hash,cookie,emailOf);
   }
+  check(digest,'Sign in to continue.',401);
   const me=await q('SELECT s.id,name,email,role,desk,manager FROM sessions t JOIN staff s ON t.person=s.id WHERE digest=? AND t.expires>? AND active=1 AND s.epoch=t.epoch',digest,now()).first();
   check(me,'Sign in to continue.',401);
   const team=await rows('SELECT id,name,role,desk,manager,active,joined'+(admin(me)?',email,expires':'')+' FROM staff');
   const member=id=>team.find(u=>u.id===Number(id));
-  const id=Number(b.id)||0;
+  const rawId=b.id;
+  const id=(rawId===undefined||rawId===null||rawId===''||rawId===0||rawId==='0')?0:Number(rawId);
+  check(Number.isInteger(id) && id>=0,'Invalid record ID.',400);
   if(action==='dashboard'){
     const stories=await rows('SELECT id,title,desk,writer,editor,stage,due,term,version,modified,link FROM stories WHERE ? OR writer=? OR (? AND desk=?) ORDER BY modified DESC,id DESC',+senior(me),me.id,+editor(me),me.desk);
     const notices=await rows('SELECT * FROM notices ORDER BY id DESC LIMIT 12');
@@ -104,7 +170,10 @@ async function api(req,env,ctx){
   }
   if(action==='closeNotice'){
     check(editor(me));
-    const result=await q('UPDATE announcements SET closed=unixepoch() WHERE id=? AND author=? AND closed IS NULL',field(b.noticeId),me.id).run();
+    const canOverride=me.role==='Administrator'||me.role==='Advisor';
+    const result=canOverride
+      ? await q('UPDATE announcements SET closed=unixepoch() WHERE id=? AND closed IS NULL',field(b.noticeId)).run()
+      : await q('UPDATE announcements SET closed=unixepoch() WHERE id=? AND author=? AND closed IS NULL',field(b.noticeId),me.id).run();
     check(result.meta.changes);
     return {};
   }
@@ -112,9 +181,9 @@ async function api(req,env,ctx){
   if(id)check(s && visible(me,s));
   if(action==='photo'){
     check(s && s.writer===me.id && ['Assigned','In progress','Changes requested'].includes(s.stage));
-    const image=await req.arrayBuffer();
-    const sig=new TextDecoder().decode(image.slice(0,12));
-    check(image.byteLength<=800000 && sig.startsWith('RIFF') && sig.endsWith('WEBP'),'Use a smaller image.',400);
+    const bytes=await readBoundedBytes(req.body,800000);
+    check(isValidWebp(bytes),'Upload a valid WebP image (800 KB max).',400);
+    const image=bytes.buffer;
     const result=await db.batch([
       q('UPDATE stories SET version=version+1,modified=? WHERE id=? AND version=?',now(),id,+b.version),
       q('INSERT OR REPLACE INTO photos(story,image,caption,credit) SELECT ?,?,?,? WHERE changes()=1',id,image,field(b.caption,300),field(b.credit,100)),
@@ -144,12 +213,13 @@ async function api(req,env,ctx){
     const desk=field(b.desk), title=field(b.title,200),term=field(b.term,45);
     const assign=action==='assign';
     check(assign ? (!s || (manages(me,s)&& !['Published','Approved'].includes(s.stage))) : !id);
+    check(!(assign && s && me.id===s.writer && s.stage==='Submitted'),'Another editor must handle a submitted story.');
     check(desks.includes(desk) && (!assign||manages(me,{desk})));
     const writer=assign?Number(b.writer):me.id;
     const reviewer=member(b.editor);
     check(member(writer)?.active && reviewer?.active && manages(reviewer,{desk}) && reviewer.id!==writer,'Choose a different, active editor who manages this section.',400);
     const due=assign?field(b.due):'';
-    check(!assign||(/^\d{4}-\d\d-\d\d$/.test(due)&&Number.isFinite(Date.parse(due))),'Choose a deadline.',400);
+    check(!assign||validDate(due),'Choose a valid deadline.',400);
     const stage=assign?'Assigned':'Pitch';
     if(!s){
       const result=await db.batch([
@@ -159,7 +229,8 @@ async function api(req,env,ctx){
       await notify(env,assign?writer:reviewer.id,assign?'You have a new assignment.':'A pitch is waiting for review.');
       return {id:result[0].meta.last_row_id,version:1};
     }
-    return update({desk,title,term,writer,editor:reviewer.id,due,stage},writer);
+    const nextStage=['In progress','Changes requested','Submitted'].includes(s.stage)?s.stage:stage;
+    return update({desk,title,term,writer,editor:reviewer.id,due,stage:nextStage},writer);
   }
   check(s);
   const reviewing=manages(me,s) && me.id!==s.writer;
@@ -181,10 +252,15 @@ async function api(req,env,ctx){
   if(action==='published'){
     check(senior(me)&&s.stage==='Approved'&&s.writer!==me.id);
     const link=field(b.link,600);
-    check(link.startsWith('https://thepanthervision.com/'+s.desk+'/') && new URL(link).pathname.split('/')[1]===s.desk,'Use the live story URL in this section.',400);
-    const page=await fetch(link,{redirect:'manual'});
-    check(page.ok && (await page.text()).includes('id="article-body"'),'The story is not live yet.',400);
-    return update({stage:'Published',link},s.writer);
+    let parsed;
+    try{parsed=new URL(link);}catch{throw Response.json({error:'Use the live story URL in this section.'},{status:400});}
+    const slugRe=new RegExp('^/'+s.desk+'/[a-z0-9-]+$');
+    check(parsed.origin==='https://thepanthervision.com' && !parsed.username && !parsed.password && !parsed.search && !parsed.hash && slugRe.test(parsed.pathname),'Use the live story URL in this section.',400);
+    const page=await fetch(parsed.href,{redirect:'manual',signal:AbortSignal.timeout(8000)});
+    check(page.ok,'The story is not live yet.',400);
+    const htmlBytes=await readBoundedBytes(page.body,2000000,400,'Unable to verify story page.');
+    check(new TextDecoder().decode(htmlBytes).includes('id="article-body"'),'The story is not live yet.',400);
+    return update({stage:'Published',link:parsed.href},s.writer);
   }
   check(false);
   async function update(fields,recipient){
@@ -206,12 +282,24 @@ export default {
         const data=await api(req,env,ctx);
         res=data instanceof Response?data:Response.json(data);
       }else res=await env.ASSETS.fetch(req);
-    }catch(e){res=e instanceof Response?e:Response.json({error:'Unable to complete this request. Refresh and retry.'},{status:500})}
-    const out=new Response(res.body,res);
+    }catch(e){
+      if(e instanceof Response)res=e;
+      else{
+        console.error('Unhandled newsroom error',e?.name||'Error');
+        res=Response.json({error:'Unable to complete this request. Refresh and retry.'},{status:500});
+      }
+    }
+    const nullBody=[101,204,205,304].includes(res.status);
+    const out=new Response(nullBody?null:res.body,res);
     out.headers.set('Cache-Control','no-store');
-    out.headers.set('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'");
+    out.headers.set('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'");
     out.headers.set('Referrer-Policy','no-referrer');
     out.headers.set('X-Content-Type-Options','nosniff');
+    out.headers.set('X-Frame-Options','DENY');
+    out.headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+    out.headers.set('Cross-Origin-Opener-Policy','same-origin');
+    out.headers.set('Cross-Origin-Resource-Policy','same-origin');
+    out.headers.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');
     out.headers.set('X-Robots-Tag','noindex, nofollow');
     return out;
   },

@@ -1,27 +1,28 @@
 // Server-renders the homepage: the stories are in the HTML itself, so they
 // appear with the first paint and search engines see them. #hero gets
-// data-ssr, which tells js/main.js to leave the page alone. When any section
-// could not be loaded, the static page goes out unchanged and js/main.js
-// builds it in the browser as before.
+// data-ssr, which tells js/main.js to leave the page alone. If every section
+// fails to load, the static page goes out unchanged and js/main.js builds it
+// in the browser; if only some sections fail, SSR proceeds with the rest.
 import { withSecurityHeaders, fetchStaticPage } from './_lib/site.js';
 import { fetchSectionList } from './_lib/api.js';
-import { EDITORIAL_SECTIONS, renderHome, tickerData, smartQuotes, setImageHost } from './_lib/render.js';
+import { EDITORIAL_SECTIONS, renderHome, tickerData, smartQuotes, isImageResizeHost } from './_lib/render.js';
 
 const SMALL_STRIPS = ['sports-strip', 'features-strip', 'arts-strip', 'off-campus-strip'];
 
 export async function onRequestGet({ request, next, waitUntil, env }) {
-  const [page, lists] = await Promise.all([
+  const [page, settled] = await Promise.all([
     fetchStaticPage(request, next),
-    Promise.all(EDITORIAL_SECTIONS.map(section => fetchSectionList(section, waitUntil, env)))
+    Promise.allSettled(EDITORIAL_SECTIONS.map(section => fetchSectionList(section, waitUntil, env)))
   ]);
-  if (!page.ok || lists.some(list => !list)) return withSecurityHeaders(new Response(page.body, page));
+  const lists = settled.map(r => (r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : null));
+  if (!page.ok || lists.every(list => !list)) return withSecurityHeaders(new Response(page.body, page));
 
   // "Hidden" (CMS Homepage Priority) keeps a story off the homepage.
-  const sections = new Map(EDITORIAL_SECTIONS.map((name, i) => [name, lists[i]
+  const sections = new Map(EDITORIAL_SECTIONS.map((name, i) => [name, (lists[i] || [])
     .filter(a => a.homepage_priority !== 'Hidden')
     .map(a => ({ ...a, title: smartQuotes(a.homepage_title || a.title) }))]));
-  setImageHost(new URL(request.url).hostname);
-  const home = renderHome(sections);
+  const resizeImages = isImageResizeHost(new URL(request.url).hostname);
+  const home = renderHome(sections, { resizeImages });
 
   const fill = html => ({ element(el) { el.setInnerContent(html, { html: true }); } });
   let rewriter = new HTMLRewriter()
@@ -48,3 +49,5 @@ export async function onRequestGet({ request, next, waitUntil, env }) {
   response.headers.delete('ETag');
   return withSecurityHeaders(response);
 }
+
+export const onRequestHead = onRequestGet;

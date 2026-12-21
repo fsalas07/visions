@@ -6,7 +6,7 @@
 // renderSmallStrip, renderSectionPage). The browser only uses its copies when
 // the server render was unavailable, but both must produce the same markup:
 // change them together.
-import { escapeHtml } from './site.js';
+import { escapeHtml, safeUrl, hasTraversalOrBackslash } from './site.js';
 
 export const EDITORIAL_SECTIONS = ['news', 'sports', 'opinion', 'features', 'multimedia', 'data',
   'arts-culture', 'off-campus', 'campus-announcements'];
@@ -59,11 +59,9 @@ export function timeAgo(dateStr) {
 }
 
 // Responsive images (mirrors js/main.js): /cdn-cgi/image only exists on the
-// live domain, so each request says which host it is for before rendering.
-// Rendering is synchronous, so the setting can't leak between requests.
-let resizeImages = false;
-export function setImageHost(hostname) {
-  resizeImages = /^(www\.)?thepanthervision\.com$/.test(hostname);
+// live domain, so callers pass resizeImages explicitly per request.
+export function isImageResizeHost(hostname) {
+  return /^(www\.)?thepanthervision\.com$/.test(hostname);
 }
 const IMAGE_WIDTHS = [480, 800, 1200, 1600];
 // Widest each slot gets on desktop (measured); phones show photos full width.
@@ -75,16 +73,21 @@ export const IMAGE_SIZES = {
 
 // The site's own photo path, URL-encoded for /cdn-cgi/image, or '' when the
 // photo can't be resized here.
-function resizablePath(src) {
+function resizablePath(src, resizeImages = false) {
   const path = String(src || '').trim();
   if (!resizeImages || !/^\/assets\/images\/[^?#]+\.(jpe?g|png|webp|avif)$/i.test(path)) return '';
+  if (hasTraversalOrBackslash(path)) return '';
   try { return encodeURI(decodeURI(path)).replace(/,/g, '%2C'); } catch { return ''; }
+}
+
+function safeStoryHref(raw) {
+  return safeUrl(raw) || '#';
 }
 
 // Story photos: their CSS width is fixed (width: 100%), so the browser can
 // pick a copy from srcset.
-export function responsiveAttrs(src, sizes) {
-  const url = resizablePath(src);
+export function responsiveAttrs(src, sizes, resizeImages = false) {
+  const url = resizablePath(src, resizeImages);
   if (!url) return '';
   const srcset = IMAGE_WIDTHS.map(w => `/cdn-cgi/image/width=${w},fit=scale-down,format=auto,onerror=redirect${url} ${w}w`).join(', ');
   return ` srcset="${escapeHtml(srcset)}" sizes="${sizes}"`;
@@ -93,45 +96,53 @@ export function responsiveAttrs(src, sizes) {
 // Article photos (hero and body) display at their own size, up to the column
 // width. A srcset would change that size for photos narrower than the column,
 // so they get one copy capped at 1440px (2x the column) instead.
-export function cappedSrc(src) {
-  const url = resizablePath(src);
-  return url ? `/cdn-cgi/image/width=1440,fit=scale-down,format=auto,onerror=redirect${url}` : src;
+export function cappedSrc(src, resizeImages = false) {
+  const trimmed = String(src || '').trim();
+  const url = resizablePath(trimmed, resizeImages);
+  return url ? `/cdn-cgi/image/width=1440,fit=scale-down,format=auto,onerror=redirect${url}` : trimmed;
 }
 
-export function resizeBodyImages(html) {
+export function resizeBodyImages(html, resizeImages = false) {
   return html.replace(/(<img\b[^>]*?\ssrc=")([^"]*)"/gi, (m, before, src) =>
-    `${before}${escapeHtml(cappedSrc(src.replace(/&amp;/g, '&')))}"`);
+    `${before}${escapeHtml(cappedSrc(src.replace(/&amp;/g, '&'), resizeImages))}"`);
 }
 
-function storyImage(a, url, lazy, priority, sizes = IMAGE_SIZES.card) {
-  const source = a.image?.trim();
+function storyImage(a, url, lazy, priority, sizes = IMAGE_SIZES.card, resizeImages = false) {
+  const source = safeUrl(a.image);
   if (!source) return '';
+  const href = safeStoryHref(url);
   const loading = lazy ? ' loading="lazy" decoding="async"' : '';
   const fetchPriority = priority ? ' fetchpriority="high"' : lazy ? ' fetchpriority="low"' : '';
-  return `<a href="${escapeHtml(url)}" class="story-thumb"><img src="${escapeHtml(source)}"${responsiveAttrs(source, sizes)} alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
+  return `<a href="${escapeHtml(href)}" class="story-thumb"><img src="${escapeHtml(source)}"${responsiveAttrs(source, sizes, resizeImages)} alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
 }
 
 function storyByline(a, withTime) {
-  const time = withTime ? ` <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span>` : '';
+  const ago = withTime ? timeAgo(a.date) : '';
+  const time = ago ? ` <span class="meta-divider">|</span> <span class="story-time">${ago}</span>` : '';
   return `<div class="story-byline">${escapeHtml(a.author)}${time}</div>`;
 }
 
-export function storyRow(a, url, section, { kicker = true } = {}) {
+export function storyRow(a, url, section, { kicker = true, resizeImages = false } = {}) {
+  const href = safeStoryHref(url);
+  const ago = kicker ? timeAgo(a.date) : '';
   return `
     <article class="story story-row">
-      ${storyImage(a, url, true)}
+      ${storyImage(a, href, true, false, IMAGE_SIZES.card, resizeImages)}
       <div class="story-text">
-        ${kicker ? `<div class="story-meta"><span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>` : ''}
-        <h2 class="story-headline"><a href="${escapeHtml(url)}">${escapeHtml(a.title)}</a></h2>
+        ${kicker ? `<div class="story-meta"><span class="section-tag">${sectionLabel(section)}</span>${ago ? ` <span class="meta-divider">|</span> <span class="story-time">${ago}</span>` : ''}</div>` : ''}
+        <h2 class="story-headline"><a href="${escapeHtml(href)}">${escapeHtml(a.title)}</a></h2>
         ${storyByline(a, !kicker)}
         ${a.summary ? `<p class="story-abstract">${escapeHtml(a.summary)}</p>` : ''}
       </div>
     </article>`;
 }
 
-export function aboveStory(a, { size, image, imageFirst = false, abstract, kicker, heading = 'h3', lazy = false, priority = false }) {
+export function aboveStory(a, { size, image, imageFirst = false, abstract, kicker, heading = 'h3', lazy = false, priority = false, resizeImages = false }) {
+  const href = safeStoryHref(a.url);
   const kick = kicker ? ` <span class="meta-divider">|</span> <span class="section-tag">${sectionLabel(a.section)}</span>` : '';
-  const img = image ? storyImage(a, a.url, lazy, priority, IMAGE_SIZES[{ lg: 'lead', md: 'medium' }[size] || 'card']) : '';
+  const ago = timeAgo(a.date);
+  const timeHtml = ago ? ` <span class="meta-divider">|</span> <span class="story-time">${ago}</span>` : '';
+  const img = image ? storyImage(a, href, lazy, priority, IMAGE_SIZES[{ lg: 'lead', md: 'medium' }[size] || 'card'], resizeImages) : '';
   const dek = a.summary && (abstract || image)
     ? `<p class="story-abstract${abstract ? '' : ' story-abstract-without-photo'}">${escapeHtml(a.summary)}</p>`
     : '';
@@ -139,8 +150,8 @@ export function aboveStory(a, { size, image, imageFirst = false, abstract, kicke
   const note = archive && size === 'sm' ? '<span class="archive-note">From the archive</span>' : '';
   return `
     <article class="story story-above story-${size}${imageFirst ? ' image-first' : ''}">
-      ${note}<${heading} class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></${heading}>
-      <div class="story-byline">${escapeHtml(a.author)}${kick} <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>
+      ${note}<${heading} class="story-headline"><a href="${escapeHtml(href)}">${escapeHtml(a.title)}</a></${heading}>
+      <div class="story-byline">${escapeHtml(a.author)}${kick}${timeHtml}</div>
       ${img}
       ${dek}
     </article>`;
@@ -151,7 +162,7 @@ export function latestBlock(articles) {
     <h3 class="sidebar-subheader">Latest</h3>
     <div class="sidebar-items">${articles.map(a => `
       <article class="story story-hed">
-        <h3 class="story-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></h3>
+        <h3 class="story-headline"><a href="${escapeHtml(safeStoryHref(a.url))}">${escapeHtml(a.title)}</a></h3>
         ${storyByline(a, false)}
       </article>`).join('')}
     </div>`;
@@ -163,7 +174,7 @@ const byDateDesc = (a, b) => new Date(b.date) - new Date(a.date);
 // lists: Map of section -> articles, "Hidden" stories already removed.
 // Returns the inner HTML for each container, or null where main.js would
 // hide the block (every story already shown higher up).
-export function renderHome(lists) {
+export function renderHome(lists, { resizeImages = false } = {}) {
   const used = new Set();
   const key = a => `${a.section}-${a.slug}`;
   const getUnused = articles => articles.filter(a => !used.has(key(a)));
@@ -176,7 +187,7 @@ export function renderHome(lists) {
     markUsed(opinion);
     heroRight = `<h2 id="opinion-label">Opinion</h2>${opinion.map(a => `
     <div class="opinion-article">
-      <h3 class="opinion-headline"><a href="${escapeHtml(a.url)}">${escapeHtml(a.title)}</a></h3>
+      <h3 class="opinion-headline"><a href="${escapeHtml(safeStoryHref(a.url))}">${escapeHtml(a.title)}</a></h3>
       <p class="opinion-author">${escapeHtml(a.author)}</p>
     </div>
   `).join('')}`;
@@ -196,14 +207,14 @@ export function renderHome(lists) {
     heroLeft = `
     <div class="top-row top-row-1">
       <div class="top-col top-col-lead">
-        ${aboveStory(lead, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: true, heading: 'h2', priority: true })}
+        ${aboveStory(lead, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: true, heading: 'h2', priority: true, resizeImages })}
       </div>
       ${side.length ? `<div class="top-col top-col-side">
-        ${side.map(a => aboveStory(a, { size: 'md', image: false, abstract: true, kicker: true, heading: 'h2' })).join('')}
+        ${side.map(a => aboveStory(a, { size: 'md', image: false, abstract: true, kicker: true, heading: 'h2', resizeImages })).join('')}
       </div>` : ''}
     </div>
     ${more.length ? `<div class="front-page-grid">
-      ${more.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: true, heading: 'h2', lazy: true })).join('')}
+      ${more.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: true, heading: 'h2', lazy: true, resizeImages })).join('')}
     </div>` : ''}`;
   }
 
@@ -214,8 +225,8 @@ export function renderHome(lists) {
     const [featured, ...rest4] = newsUnused.slice(0, 5);
     markUsed([featured, ...rest4]);
     news = {
-      featured: aboveStory(featured, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: false, lazy: true }),
-      list: rest4.map(a => aboveStory(a, { size: 'md', image: false, abstract: false, kicker: false })).join('')
+      featured: aboveStory(featured, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: false, lazy: true, resizeImages }),
+      list: rest4.map(a => aboveStory(a, { size: 'md', image: false, abstract: false, kicker: false, resizeImages })).join('')
     };
   }
 
@@ -226,7 +237,7 @@ export function renderHome(lists) {
     const two = getUnused(lists.get(section) || []).slice(0, 2);
     markUsed(two);
     small[id] = two.length
-      ? two.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: false, lazy: true })).join('')
+      ? two.map(a => aboveStory(a, { size: 'sm', image: true, imageFirst: true, abstract: false, kicker: false, lazy: true, resizeImages })).join('')
       : null;
   }
 
@@ -236,7 +247,7 @@ export function renderHome(lists) {
 // ── SECTION FRONT ── (renderSectionPage)
 // articles: this section's stories (null when the API failed); latest: the
 // other sections' stories; layout: the page's data-layout.
-export function renderSectionFront({ section, layout, articles: loaded, latest: others, requestedPage }) {
+export function renderSectionFront({ section, layout, articles: loaded, latest: others, requestedPage, resizeImages = false }) {
   const articles = [...(loaded || [])];
   const leadIndex = articles.findIndex(a => a.homepage_priority === 'Lead');
   if (leadIndex > 0) articles.unshift(...articles.splice(leadIndex, 1));
@@ -248,8 +259,8 @@ export function renderSectionFront({ section, layout, articles: loaded, latest: 
   const mainList = featured ? onPage.slice(1) : onPage;
 
   const items = mainList.map(article => layout === 'visual'
-    ? aboveStory(article, { size: 'md', image: true, imageFirst: true, abstract: true, kicker: false, heading: 'h2', lazy: true })
-    : storyRow(article, article.url, section, { kicker: false })).join('');
+    ? aboveStory(article, { size: 'md', image: true, imageFirst: true, abstract: true, kicker: false, heading: 'h2', lazy: true, resizeImages })
+    : storyRow(article, article.url, section, { kicker: false, resizeImages })).join('');
   let list = `<div class="section-stories">${items}</div>`;
   if (pageCount > 1) {
     list += `
@@ -265,7 +276,7 @@ export function renderSectionFront({ section, layout, articles: loaded, latest: 
   const rightHidden = !latest.length;
   return {
     featured: featured
-      ? aboveStory(featured, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: false, heading: 'h2', priority: true })
+      ? aboveStory(featured, { size: 'lg', image: true, imageFirst: true, abstract: true, kicker: false, heading: 'h2', priority: true, resizeImages })
       : '',
     topHidden: !featured,
     statusHidden: articles.length > 0,

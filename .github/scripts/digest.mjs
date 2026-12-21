@@ -18,18 +18,20 @@ mkdirSync('newsletter-draft', { recursive: true });
 if (!stories.length) {
   writeFileSync('newsletter-draft/skip.txt', `${subject}\nNo new stories this week. Skip this issue.\n`);
 } else {
-  const text = stories.map(a => `${smartQuotes(a.title)}\nBy ${a.author}\n${a.summary}\n${SITE_URL}${a.url}`);
+  const validStories = stories.filter(a => typeof a.url === 'string' && a.url.startsWith('/') && !a.url.startsWith('//'));
+  const text = validStories.map(a => `${smartQuotes(a.title)}\nBy ${a.author}\n${smartQuotes(a.summary)}\n${SITE_URL}${a.url}`);
   writeFileSync('newsletter-draft/issue.txt', [subject, ...text].join('\n\n'));
-  const cards = stories.map(a => `<article style="border-top:1px solid #ccc;padding:16px 0">
-    <span style="color:#a31019;font:bold 13px Arial;text-transform:uppercase">${escapeHtml(a.section.replaceAll('-', ' '))}</span>
-    <h2 style="font:bold 24px Georgia;margin:6px 0"><a style="color:#161616" href="${escapeHtml(SITE_URL + a.url)}">${escapeHtml(smartQuotes(a.title))}</a></h2>
+  const cards = validStories.map(a => `<article style="border-top:1px solid #ccc;padding:16px 0">
+    <span style="color:#a31019;font:bold 13px Arial,sans-serif;text-transform:uppercase">${escapeHtml(a.section.replaceAll('-', ' '))}</span>
+    <h2 style="font:bold 24px Georgia,serif;margin:6px 0"><a style="color:#161616" href="${escapeHtml(SITE_URL + a.url)}">${escapeHtml(smartQuotes(a.title))}</a></h2>
     <small>By ${escapeHtml(a.author)}</small>
-    <p style="font:17px/1.5 Georgia">${escapeHtml(a.summary)}</p></article>`);
-  writeFileSync('newsletter-draft/issue.html', `<!doctype html><html lang="en"><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1"><title>${subject}</title>
+    <p style="font:17px/1.5 Georgia,serif">${escapeHtml(smartQuotes(a.summary))}</p></article>`);
+  writeFileSync('newsletter-draft/issue.html', `<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(subject)}</title></head>
+    <body style="margin:0;padding:0;background:#ffffff;color:#161616">
     <main style="max-width:600px;margin:auto;padding:20px;font-family:Arial,sans-serif;border-top:5px solid #bb1119">
-    <h1 style="font:bold 34px Georgia;margin-bottom:6px">${SITE_NAME}</h1>
-    <p>Weekly edition · ${date}</p>${cards.join('')}
-    <a href="${SITE_URL}/pages/search?archive=1">Browse the story archive</a></main></html>`);
+    <h1 style="font:bold 34px Georgia,serif;margin-bottom:6px">${escapeHtml(SITE_NAME)}</h1>
+    <p>Weekly edition · ${escapeHtml(date)}</p>${cards.join('')}
+    <a href="${escapeHtml(SITE_URL)}/pages/search?archive=1">Browse the story archive</a></main></body></html>`);
 }
 console.log(stories.length, 'stories in the past seven days');

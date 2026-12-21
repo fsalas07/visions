@@ -30,6 +30,9 @@ export async function issueLink(env,email,invite=false){
     await sendPasswordLink(env,email,base+'#password='+token,invite);
     return {accepted:true};
   }catch(error){
+    if(error.retry===false){
+      await env.DB.prepare('DELETE FROM password_links WHERE digest=?').bind(hash).run();
+    }
     console.error('Password email submission not confirmed',error.name);
     return {accepted:false};
   }
@@ -70,8 +73,10 @@ export async function authenticate(req,env,ctx,b,sessionHash,cookie,emailOf){
   const denied=()=>failure('Email or password not recognized. Use Forgot password to set up or reset your password.',401);
   if(!valid(b.proof))return denied();
   const expected='v1:'+salt+':'+await keyed(env,'verify:'+salt+':'+b.proof);
-  if(!user||!crypto.subtle.timingSafeEqual(encode.encode(expected),encode.encode(user.credential)))return denied();
-  const session=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().slice(0,8);
+  const expBytes=encode.encode(expected);
+  const credBytes=encode.encode(user?.credential||'');
+  if(!user||expBytes.byteLength!==credBytes.byteLength||!crypto.subtle.timingSafeEqual(expBytes,credBytes))return denied();
+  const session=random();
   const result=await q(`INSERT INTO sessions SELECT ?,id,epoch,unixepoch()+43200 FROM staff
     WHERE id=? AND epoch=? AND credential=? AND active=1`,await sessionHash(session),user.id,user.epoch,expected).run();
   if(!result.meta.changes)return denied();

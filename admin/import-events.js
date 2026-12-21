@@ -1,10 +1,13 @@
 import ICAL from './ical-2.2.1.js';
 
+const MAX_TITLE = 180;
+const MAX_LOCATION = 200;
 const eastern = new Intl.DateTimeFormat('sv-SE', {
-  timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit',minute:'2-digit'
+  timeZone:'America/New_York', hourCycle:'h23', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'
 });
 const localZones = ['America/New_York','US/Eastern','Eastern Standard Time','America/Detroit'];
 function local(time, zone) {
+  if (!time) throw Error('Missing event date');
   if (time.isDate) return time.toString();
   if (time.zone.tzid === 'floating') {
     if (zone && !localZones.includes(zone)) throw Error('No time zone definition for '+zone);
@@ -12,52 +15,80 @@ function local(time, zone) {
   }
   return eastern.format(time.toJSDate());
 }
-const excluded = c => ['PRIVATE','CONFIDENTIAL'].includes(String(c.getFirstPropertyValue('class')).toUpperCase()) ||
-  String(c.getFirstPropertyValue('status')).toUpperCase()==='CANCELLED';
+const excluded = c => ['PRIVATE','CONFIDENTIAL'].includes(String(c.getFirstPropertyValue('class') ?? '').trim().toUpperCase()) ||
+  String(c.getFirstPropertyValue('status') ?? '').trim().toUpperCase()==='CANCELLED';
 
 // Keep only public display fields. Organizer, attendees, invitations, meeting
 // passwords, attachments, raw UIDs and notes never enter the published file.
 export function parseEvents(source, department, today) {
-  const cal = new ICAL.Component(ICAL.parse(source.trim().replace(/^\uFEFF/,'')));
-  if (cal.name!=='vcalendar' || String(cal.getFirstPropertyValue('method')).toUpperCase()==='CANCEL')
-    throw Error('Choose an iCalendar export, not a cancellation.');
+  const parsed = ICAL.parse(String(source ?? '').trim().replace(/^\uFEFF/,''));
+  const rawCalendars = Array.isArray(parsed) && typeof parsed[0] !== 'string' ? parsed : [parsed];
+  const calendars = rawCalendars.map(item => new ICAL.Component(item)).filter(cal => cal.name === 'vcalendar');
+  if (!calendars.length) throw Error('Choose an iCalendar export, not a cancellation.');
+  for (const cal of calendars) {
+    if (String(cal.getFirstPropertyValue('method') ?? '').trim().toUpperCase()==='CANCEL')
+      throw Error('Choose an iCalendar export, not a cancellation.');
+  }
   const rows = [], warnings = new Set();
   const last = new Date(today);
+  if (!Number.isFinite(last.getTime())) throw Error('Invalid reference date.');
   last.setUTCFullYear(last.getUTCFullYear()+1);
   const until = last.toISOString().slice(0,10);
-  const components = cal.getAllSubcomponents('vevent');
-  for (const c of components) {
-    if (excluded(c)) { warnings.add('Skipped private or cancelled events.'); continue; }
-    if (c.hasProperty('recurrence-id')) continue;
-    try {
-      const event = new ICAL.Event(c);
-      const zone = c.getFirstProperty('dtstart')?.getParameter('tzid');
-      const add = (item, start, end) => {
-        if (excluded(item.component)) return;
-        const title = item.summary?.trim();
-        if (!title) { warnings.add('Skipped untitled events.'); return; }
-        const from = local(start,zone);
-        let to = local(end,zone);
-        if (start.isDate && to > from) to = new Date(Date.parse(to)-86400000).toISOString().slice(0,10);
-        if (to.slice(0,10)<today || from.slice(0,10)>until) return;
-        if (to < from) throw Error('Invalid end time');
-        rows.push({title, department, start:from, end:to, location:item.location || '', url:''});
-      };
-      if (!event.isRecurring()) add(event,event.startDate,event.endDate);
-      else {
-        const rule=c.getFirstPropertyValue('rrule');
-        if (['SECONDLY','MINUTELY','HOURLY'].includes(rule?.freq)) throw Error('Unsupported high-frequency recurrence');
-        const it=event.iterator();
-        for (let i=0; i<5000; i++) {
-          const time=it.next();
-          if (!time || time.toString().slice(0,10)>until || rows.length>=500) break;
-          const o=event.getOccurrenceDetails(time);
-          add(o.item,o.startDate,o.endDate);
-          if (i===4999) warnings.add('Recurrence limit reached. Check event dates.');
+  for (const cal of calendars) {
+    const components = cal.getAllSubcomponents('vevent');
+    for (const c of components) {
+      if (excluded(c)) { warnings.add('Skipped private or cancelled events.'); continue; }
+      if (c.hasProperty('recurrence-id')) continue;
+      try {
+        const event = new ICAL.Event(c);
+        const startZone = c.getFirstProperty('dtstart')?.getParameter('tzid');
+        const endZone = c.getFirstProperty('dtend')?.getParameter('tzid') || startZone;
+        const add = (item, start, end) => {
+          if (excluded(item.component)) return;
+          const rawTitle = typeof item.summary === 'string' ? item.summary.trim() : '';
+          if (!rawTitle) { warnings.add('Skipped untitled events.'); return; }
+          if (rawTitle.length > MAX_TITLE) warnings.add('Long titles were shortened to 180 characters.');
+          const rawLocation = typeof item.location === 'string' ? item.location.trim() : '';
+          if (rawLocation.length > MAX_LOCATION) warnings.add('Long locations were shortened to 200 characters.');
+          const itemStartZone = item.component.getFirstProperty('dtstart')?.getParameter('tzid') || startZone;
+          const itemEndZone = item.component.getFirstProperty('dtend')?.getParameter('tzid') || (item.component.hasProperty('dtend') ? undefined : itemStartZone) || endZone;
+          const from = local(start, itemStartZone);
+          let to = local(end, itemEndZone);
+          if (start.isDate && to > from) {
+            const parsedEnd = Date.parse(to);
+            if (!Number.isFinite(parsedEnd)) throw Error('Invalid end date');
+            to = new Date(parsedEnd-86400000).toISOString().slice(0,10);
+          }
+          if (to.slice(0,10)<today || from.slice(0,10)>until) return;
+          if (to < from) throw Error('Invalid end time');
+          rows.push({
+            title: rawTitle.slice(0, MAX_TITLE),
+            department,
+            start: from,
+            end: to,
+            location: rawLocation.slice(0, MAX_LOCATION),
+            url: ''
+          });
+        };
+        if (!event.isRecurring()) add(event,event.startDate,event.endDate);
+        else {
+          for (const prop of c.getAllProperties('rrule')) {
+            const rule = prop.getFirstValue();
+            if (['SECONDLY','MINUTELY','HOURLY'].includes(rule?.freq)) throw Error('Unsupported high-frequency recurrence');
+          }
+          const it=event.iterator();
+          for (let i=0; i<5000; i++) {
+            const time=it.next();
+            if (!time || time.toString().slice(0,10)>until || rows.length>=500) break;
+            const o=event.getOccurrenceDetails(time);
+            add(o.item,o.startDate,o.endDate);
+            if (i===4999) warnings.add('Recurrence limit reached. Check event dates.');
+          }
         }
-      }
-      if (rows.length>=500) { warnings.add('Import limited to 500 events.'); break; }
-    } catch (error) { warnings.add('Skipped an event. '+error.message); }
+        if (rows.length>=500) { warnings.add('Import limited to 500 events.'); break; }
+      } catch (error) { warnings.add('Skipped an event. '+error.message); }
+    }
+    if (rows.length>=500) break;
   }
   return {rows,warnings:[...warnings]};
 }
