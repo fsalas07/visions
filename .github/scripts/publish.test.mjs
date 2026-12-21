@@ -70,3 +70,22 @@ test('publish isolates failing PRs, skips mergeable=null, and ignores trailing C
   await assert.rejects(() => publish({ apiFn, nowFn: () => now, repo: 'news/paper' }), /#1: Review files on #1 manually/);
   assert.deepEqual(merged, [{ path: 'pulls/3/merge', body: { sha: 'abc', merge_method: 'squash' } }]);
 });
+
+test('publish rejects paginated rel="next" responses from default fetch wrapper', async () => {
+  const prevFetch = globalThis.fetch;
+  const prevRepo = process.env.GITHUB_REPOSITORY;
+  const prevToken = process.env.GITHUB_TOKEN;
+  process.env.GITHUB_REPOSITORY = 'news/paper';
+  process.env.GITHUB_TOKEN = 'dummy';
+  globalThis.fetch = async () => new Response('[]', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json', Link: '<https://api.github.com/next>; rel="next"' }
+  });
+  try {
+    await assert.rejects(() => publish({ nowFn: () => now }), /Review pulls\?state=open&base=main&per_page=100 manually/);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevRepo === undefined) delete process.env.GITHUB_REPOSITORY; else process.env.GITHUB_REPOSITORY = prevRepo;
+    if (prevToken === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = prevToken;
+  }
+});

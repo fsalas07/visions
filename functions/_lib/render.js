@@ -6,7 +6,7 @@
 // renderSmallStrip, renderSectionPage). The browser only uses its copies when
 // the server render was unavailable, but both must produce the same markup:
 // change them together.
-import { escapeHtml, safeUrl, hasTraversalOrBackslash } from './site.js';
+import { escapeHtml, safeUrl, decodedLocalPath } from './site.js';
 
 export const EDITORIAL_SECTIONS = ['news', 'sports', 'opinion', 'features', 'multimedia', 'data',
   'arts-culture', 'off-campus', 'campus-announcements'];
@@ -76,8 +76,9 @@ export const IMAGE_SIZES = {
 function resizablePath(src, resizeImages = false) {
   const path = String(src || '').trim();
   if (!resizeImages || !/^\/assets\/images\/[^?#]+\.(jpe?g|png|webp|avif)$/i.test(path)) return '';
-  if (hasTraversalOrBackslash(path)) return '';
-  try { return encodeURI(decodeURI(path)).replace(/,/g, '%2C'); } catch { return ''; }
+  const decoded = decodedLocalPath(path);
+  if (!decoded) return '';
+  try { return encodeURI(decoded).replace(/,/g, '%2C'); } catch { return ''; }
 }
 
 function safeStoryHref(raw) {
@@ -116,10 +117,15 @@ function storyImage(a, url, lazy, priority, sizes = IMAGE_SIZES.card, resizeImag
   return `<a href="${escapeHtml(href)}" class="story-thumb"><img src="${escapeHtml(source)}"${responsiveAttrs(source, sizes, resizeImages)} alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
 }
 
+function readTime(a) {
+  return Number.isInteger(a.r) && a.r > 0
+    ? ` <span class="meta-divider">|</span> <span class="story-reading-time">${a.r} min read</span>` : '';
+}
+
 function storyByline(a, withTime) {
   const ago = withTime ? timeAgo(a.date) : '';
   const time = ago ? ` <span class="meta-divider">|</span> <span class="story-time">${ago}</span>` : '';
-  return `<div class="story-byline">${escapeHtml(a.author)}${time}</div>`;
+  return `<div class="story-byline">${escapeHtml(a.author)}${time}${withTime ? readTime(a) : ''}</div>`;
 }
 
 export function storyRow(a, url, section, { kicker = true, resizeImages = false } = {}) {
@@ -129,7 +135,7 @@ export function storyRow(a, url, section, { kicker = true, resizeImages = false 
     <article class="story story-row">
       ${storyImage(a, href, true, false, IMAGE_SIZES.card, resizeImages)}
       <div class="story-text">
-        ${kicker ? `<div class="story-meta"><span class="section-tag">${sectionLabel(section)}</span>${ago ? ` <span class="meta-divider">|</span> <span class="story-time">${ago}</span>` : ''}</div>` : ''}
+        ${kicker ? `<div class="story-meta"><span class="section-tag">${sectionLabel(section)}</span>${ago ? ` <span class="meta-divider">|</span> <span class="story-time">${ago}</span>` : ''}${readTime(a)}</div>` : ''}
         <h2 class="story-headline"><a href="${escapeHtml(href)}">${escapeHtml(a.title)}</a></h2>
         ${storyByline(a, !kicker)}
         ${a.summary ? `<p class="story-abstract">${escapeHtml(a.summary)}</p>` : ''}

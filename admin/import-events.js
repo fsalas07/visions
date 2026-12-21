@@ -2,6 +2,8 @@ import ICAL from './ical-2.2.1.js';
 
 const MAX_TITLE = 180;
 const MAX_LOCATION = 200;
+const FREQ_LABELS = { DAILY: 'Daily', WEEKLY: 'Weekly', MONTHLY: 'Monthly', YEARLY: 'Yearly' };
+const FREQ_UNITS = { DAILY: 'days', WEEKLY: 'weeks', MONTHLY: 'months', YEARLY: 'years' };
 const eastern = new Intl.DateTimeFormat('sv-SE', {
   timeZone:'America/New_York', hourCycle:'h23', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'
 });
@@ -17,6 +19,18 @@ function local(time, zone) {
 }
 const excluded = c => ['PRIVATE','CONFIDENTIAL'].includes(String(c.getFirstPropertyValue('class') ?? '').trim().toUpperCase()) ||
   String(c.getFirstPropertyValue('status') ?? '').trim().toUpperCase()==='CANCELLED';
+
+function formatRecurrence(component) {
+  const props = component.getAllProperties('rrule');
+  if (!props.length) return component.hasProperty('rdate') ? 'Repeats' : '';
+  const rule = props[0].getFirstValue();
+  const base = FREQ_LABELS[rule?.freq];
+  if (!base) return 'Repeats';
+  const count = Number(rule.interval);
+  const label = count > 1 && FREQ_UNITS[rule.freq] ? `Every ${Math.floor(count)} ${FREQ_UNITS[rule.freq]}` : base;
+  const suffix = props.length > 1 ? ' (multiple rules)' : '';
+  return (label + suffix).slice(0, 80);
+}
 
 // Keep only public display fields. Organizer, attendees, invitations, meeting
 // passwords, attachments, raw UIDs and notes never enter the published file.
@@ -43,6 +57,7 @@ export function parseEvents(source, department, today) {
         const event = new ICAL.Event(c);
         const startZone = c.getFirstProperty('dtstart')?.getParameter('tzid');
         const endZone = c.getFirstProperty('dtend')?.getParameter('tzid') || startZone;
+        const recurrence = event.isRecurring() ? formatRecurrence(c) : '';
         const add = (item, start, end) => {
           if (excluded(item.component)) return;
           const rawTitle = typeof item.summary === 'string' ? item.summary.trim() : '';
@@ -61,14 +76,16 @@ export function parseEvents(source, department, today) {
           }
           if (to.slice(0,10)<today || from.slice(0,10)>until) return;
           if (to < from) throw Error('Invalid end time');
-          rows.push({
+          const row = {
             title: rawTitle.slice(0, MAX_TITLE),
             department,
             start: from,
             end: to,
             location: rawLocation.slice(0, MAX_LOCATION),
             url: ''
-          });
+          };
+          if (recurrence) row.recurrence = recurrence;
+          rows.push(row);
         };
         if (!event.isRecurring()) add(event,event.startDate,event.endDate);
         else {

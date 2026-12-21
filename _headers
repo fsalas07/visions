@@ -33,8 +33,6 @@
   ! Content-Security-Policy
   ! Content-Security-Policy-Report-Only
   X-Frame-Options: DENY
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
   Content-Security-Policy: frame-ancestors 'none'
   X-Robots-Tag: noindex
 

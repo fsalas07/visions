@@ -21,8 +21,8 @@
     <link rel="preconnect" href="https://visions-api.fabiansalas1233.workers.dev" crossorigin />
     <link rel="preload" href="/assets/fonts/pt-serif-400-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/assets/fonts/barlow-600-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="../css/style.css?v=24" />
-    <script src="/js/reading.js?v=2"></script>
+    <link rel="stylesheet" href="../css/style.css?v=25" />
+    <script src="/js/reading.js?v=3"></script>
     <noscript><link rel="stylesheet" href="/css/noscript.css?v=1" /></noscript>
   </head>
   <body class="search-page">
@@ -94,7 +94,14 @@
           <button type="submit">Search</button>
         </div>
         <input type="hidden" name="archive" value="1" />
+        <label class="archive-full"><input type="checkbox" id="archive-full" name="full" value="1" /> Search full article text</label>
         <div class="archive-filters">
+          <label>Section
+            <select id="archive-section" name="section"><option value="">All sections</option></select>
+          </label>
+          <label>Author
+            <select id="archive-author" name="author"><option value="">All authors</option></select>
+          </label>
           <label>Year
             <select id="archive-year" name="year"><option value="">All years</option></select>
           </label>
@@ -104,7 +111,7 @@
               <option>Spring</option><option>Summer</option><option>Fall</option>
             </select>
           </label>
-          <a href="/pages/search?archive=1">Browse all stories</a>
+          <a href="/pages/search?archive=1">Clear filters</a>
         </div>
       </form>
 
@@ -136,6 +143,9 @@
                 <a href="/pages/features">Features</a>
                 <a href="/pages/arts-culture">Arts & Culture</a>
                 <a href="/pages/off-campus">Off-Campus</a>
+                <a href="/pages/data">Data</a>
+                <a href="/pages/multimedia">Multimedia</a>
+                <a href="/pages/campus-announcements">Campus Announcements</a>
                 <a href="/pages/obituary">Obituary</a>
               </div>
             </details>
@@ -168,6 +178,6 @@
       </div>
     </footer>
 
-    <script src="../js/main.js?v=22"></script>
+    <script src="../js/main.js?v=23"></script>
   </body>
 </html>

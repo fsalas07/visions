@@ -14,6 +14,8 @@ const site='https://thepanthervision.com';
 const link=(text,path)=>`<a target="_blank" rel="noopener noreferrer" href="${esc(site+path)}">${esc(text)} ↗</a>`;
 let data,me,current,view='My desk',filter='All',term='',dirty=false,timer;
 let viewSeq=0,draftSeq=0,savingDraft=false,submittingDraft=false;
+let storySearch='',storyDesk='',storyPerson='',storyOverdue=false,storyLimit=20,calMonth='';
+let auditType='all',auditState=null,auditLoading=false,auditSeq=0;
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/New_York'});
 const time=t=>new Date(t*1000).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
 const person=id=>data.team.find(u=>u.id===id);
@@ -59,12 +61,29 @@ async function api(action,params={}){
   }
   return result;
 }
+async function apiPath(path,options={}){
+  let res;
+  try{
+    res=await fetch(path,options);
+  }catch{
+    throw Error('Network error. Try again when connected.');
+  }
+  const result=await res.json().catch(()=>({}));
+  if(res.status===401){
+    const hadSession=!!me;
+    login();
+    throw Error(hadSession?'Sign in again to continue.':'Sign in to continue.');
+  }
+  if(!res.ok)throw Error(result.error||'Unable to complete this request ('+res.status+').');
+  return result;
+}
 let resetInfo=null;
 const identity=(email='',readonly=false)=>`<label>Email address<input required name="email" autocomplete="username" type="email" maxlength="254" value="${esc(email)}" ${readonly?'readonly':''}></label>`;
 const passwordField=(label,newPassword=false,repeat=false)=>`<label>${label}<input type="password" required maxlength="256" name="${repeat?'repeat':'password'}" autocomplete="${newPassword?'new-password':'current-password'}"></label>`;
 const showPasswords='<label class="choice"><input type="checkbox" name="showPasswords">Show password</label>';
 function login(email='',message=''){
   revokePhoto();close();data=me=current=resetInfo=null;dirty=false;savingDraft=false;submittingDraft=false;viewSeq++;draftSeq++;view='My desk';term='';filter='All';
+  storySearch='';storyDesk='';storyPerson='';storyOverdue=false;storyLimit=20;calMonth='';auditSeq++;auditType='all';auditState=null;auditLoading=false;
   $('nav').innerHTML=$('user').innerHTML='';
   app.innerHTML=`<section class="login"><p class="kicker">Staff access</p><h1>Sign in to your desk</h1>
   ${message?'<p role="status">'+esc(message)+'</p>':''}
@@ -133,13 +152,205 @@ function directory(){
     ${me.id!==u.id && level(me)<2 && (level(me)<0||level(u)>level(me))?btn('Manage','staff',u.id):''}</div>`;
   return `<section><h2>Staff directory</h2>${data.team.map(tile).join('')}</section>`;
 }
+function filteredStories(stories){
+  const needle=storySearch.trim().toLowerCase();
+  const pid=storyPerson?Number(storyPerson):0;
+  return stories.filter(s=>{
+    if(filter!=='All'&&s.stage!==filter)return false;
+    if(storyDesk&&s.desk!==storyDesk)return false;
+    if(pid&&s.writer!==pid&&s.editor!==pid)return false;
+    if(storyOverdue&&!late(s))return false;
+    if(needle){
+      const hay=[s.title,s.summary||'',person(s.writer)?.name||'',person(s.editor)?.name||'',s.desk].join(' ').toLowerCase();
+      if(!hay.includes(needle))return false;
+    }
+    return true;
+  });
+}
+function storyResultsHtml(stories){
+  const matches=filteredStories(stories);
+  const shown=matches.slice(0,storyLimit);
+  const more=matches.length>shown.length?`<div class="more-row"><span class="muted">Showing ${shown.length} of ${matches.length} stories</span>${btn('Load more','moreStories')}</div>`
+    :matches.length?`<p class="muted">Showing ${matches.length} of ${matches.length} stories</p>`:'';
+  return list(shown)+more;
+}
+function renderStoryResults(){
+  const box=$('story-results');
+  if(!box||!data)return;
+  const stories=data.stories.filter(s=>!term||s.term===term);
+  box.innerHTML=storyResultsHtml(stories);
+}
+function shiftMonth(ym,delta){
+  const [y,m]=ym.split('-').map(Number);
+  const dt=new Date(Date.UTC(y,m-1+delta,1));
+  return dt.getUTCFullYear()+'-'+String(dt.getUTCMonth()+1).padStart(2,'0');
+}
+function stageClass(stage){
+  return 'stage-'+String(stage||'').toLowerCase().replace(/[^a-z0-9]+/g,'-');
+}
+function calendarGridHtml(stories){
+  const currentMonth=calMonth||today().slice(0,7);
+  calMonth=currentMonth;
+  const [y,m]=currentMonth.split('-').map(Number);
+  const first=new Date(Date.UTC(y,m-1,1));
+  const label=first.toLocaleString('en-US',{month:'long',year:'numeric',timeZone:'UTC'});
+  const startDow=first.getUTCDay();
+  const daysInMonth=new Date(Date.UTC(y,m,0)).getUTCDate();
+  const totalCells=Math.ceil((startDow+daysInMonth)/7)*7;
+  const byDate=new Map();
+  for(const s of stories){
+    if(!s.due||['Published','Declined'].includes(s.stage))continue;
+    if(!byDate.has(s.due))byDate.set(s.due,[]);
+    byDate.get(s.due).push(s);
+  }
+  const todayStr=today();
+  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="cal-head">${d}</div>`).join('');
+  let cells='';
+  for(let i=0;i<totalCells;i++){
+    const dt=new Date(Date.UTC(y,m-1,i-startDow+1));
+    const iso=dt.toISOString().slice(0,10);
+    const inMonth=dt.getUTCMonth()===m-1;
+    const pills=(byDate.get(iso)||[]).map(s=>`<button type="button" class="cal-pill ${esc(stageClass(s.stage))} ${late(s)?'cal-late':''}" data-cmd="open" data-id="${esc(s.id)}" title="${esc(s.title+' — '+s.stage)}">${esc(s.title)}</button>`).join('');
+    cells+=`<div class="cal-cell ${inMonth?'':'cal-out'} ${iso===todayStr?'cal-today':''}"><span class="cal-day">${dt.getUTCDate()}</span>${pills}</div>`;
+  }
+  return `<div class="cal-bar"><div class="row">${btn('← Prev','calPrev')}${btn('Today','calToday')}${btn('Next →','calNext')}</div><h3>${esc(label)}</h3></div><div class="cal-grid">${days}${cells}</div>`;
+}
+function diffLines(oldText,newText){
+  const a=String(oldText??'').split('\n');
+  const b=String(newText??'').split('\n');
+  let start=0;
+  while(start<a.length&&start<b.length&&a[start]===b[start])start++;
+  let endA=a.length-1,endB=b.length-1;
+  while(endA>=start&&endB>=start&&a[endA]===b[endB]){endA--;endB--;}
+  const out=[];
+  for(let i=0;i<start;i++)out.push({type:'same',text:a[i]});
+  const midA=a.slice(start,endA+1),midB=b.slice(start,endB+1);
+  if(midA.length*midB.length>160000){
+    for(const t of midA)out.push({type:'del',text:t});
+    for(const t of midB)out.push({type:'add',text:t});
+  }else{
+    const n=midA.length,m=midB.length;
+    const dp=Array.from({length:n+1},()=>new Uint16Array(m+1));
+    for(let i=n-1;i>=0;i--){
+      for(let j=m-1;j>=0;j--){
+        dp[i][j]=midA[i]===midB[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+      }
+    }
+    let i=0,j=0;
+    while(i<n&&j<m){
+      if(midA[i]===midB[j]){out.push({type:'same',text:midA[i]});i++;j++;}
+      else if(dp[i+1][j]>=dp[i][j+1]){out.push({type:'del',text:midA[i]});i++;}
+      else{out.push({type:'add',text:midB[j]});j++;}
+    }
+    while(i<n)out.push({type:'del',text:midA[i++]});
+    while(j<m)out.push({type:'add',text:midB[j++]});
+  }
+  for(let i=endA+1;i<a.length;i++)out.push({type:'same',text:a[i]});
+  return out;
+}
+function renderDiffBlock(parent,label,oldText,newText){
+  const wrap=document.createElement('div');
+  wrap.className='diff-block';
+  const heading=document.createElement('h4');
+  heading.textContent=label;
+  const pre=document.createElement('pre');
+  pre.className='diff';
+  const ops=diffLines(oldText,newText);
+  if(!ops.some(op=>op.type!=='same')){
+    const sameNote=document.createElement('span');
+    sameNote.textContent='No changes.';
+    pre.appendChild(sameNote);
+  }else{
+    for(const op of ops){
+      const el=document.createElement(op.type==='add'?'ins':op.type==='del'?'del':'span');
+      el.textContent=(op.type==='add'?'+ ':op.type==='del'?'- ':'  ')+op.text;
+      pre.appendChild(el);
+    }
+  }
+  wrap.appendChild(heading);
+  wrap.appendChild(pre);
+  parent.appendChild(wrap);
+}
+function snapshotEntries(history){
+  const entries=[];
+  for(const a of history||[]){
+    if(!a.snapshot)continue;
+    try{
+      const snap=JSON.parse(a.snapshot);
+      if(snap&&typeof snap==='object')entries.push({id:a.id,created:a.created,actor:a.actor,action:a.action,snap});
+    }catch{}
+  }
+  return entries;
+}
+function renderStoryDiff(pairIndex=0){
+  const box=$('story-diff');
+  if(!box||!current)return;
+  const snaps=snapshotEntries(current.history);
+  if(snaps.length<2){box.innerHTML='';return;}
+  const idx=Math.max(0,Math.min(snaps.length-2,Number(pairIndex)||0));
+  const newer=snaps[idx],older=snaps[idx+1];
+  const pairOptions=snaps.slice(0,-1).map((e,i)=>[i,time(snaps[i+1].created)+' → '+time(e.created)+' ('+e.action+')']);
+  box.innerHTML=`<section><h2>Compare revisions</h2>${select('Revisions','diffPair',pairOptions,idx)}<div id="diff-output"></div></section>`;
+  const out=$('diff-output');
+  if(!out)return;
+  if(older.snap.title!==undefined&&newer.snap.title!==undefined){
+    renderDiffBlock(out,'Title',older.snap.title||'',newer.snap.title||'');
+  }
+  renderDiffBlock(out,'Summary',older.snap.summary||'',newer.snap.summary||'');
+  renderDiffBlock(out,'Body',older.snap.body||'',newer.snap.body||'');
+}
+function auditRowHtml(ev){
+  if(ev.source==='mail'){
+    return `<div class="item"><div class="audit-meta"><span class="tag ${esc('badge-'+ev.status)}">${esc(ev.status)}</span><small>${esc(ev.kind)}</small>
+      <time>${ev.sent>0?time(ev.sent):ev.started?time(ev.started):'Queued'}</time></div>
+      <strong>${esc(ev.recipientName)}</strong> · <span class="muted">${esc(ev.recipientMasked)} · Attempts: ${esc(ev.attempts)}</span></div>`;
+  }
+  const heading=ev.storyTitle?`${esc(ev.action)} · ${esc(ev.storyTitle)}`:esc(ev.action);
+  return `<div class="item"><div class="audit-meta"><span class="tag">story</span><time>${ev.created?time(ev.created):''}</time></div>
+    <strong>${esc(ev.actorName)}</strong> · ${heading}${ev.note?'<p class="note">'+esc(ev.note)+'</p>':''}</div>`;
+}
+function auditViewHtml(){
+  const tabs=[['all','All'],['story','Story activity'],['mail','Mail delivery']];
+  const items=auditState?.events||[];
+  const hasMore=Boolean(auditState?.nextBefore);
+  const body=auditLoading&&!items.length?'<p class="muted">Loading audit log…</p>'
+    :items.map(auditRowHtml).join('')||'<p class="muted">No audit entries found.</p>';
+  return `<section><div class="tools"><h2>Audit log</h2><div class="row">${tabs.map(([k,l])=>btn(l,'auditType',k,auditType===k?'active':'')).join('')}${btn('Refresh','auditRefresh')}</div></div>
+    ${body}${hasMore?'<div class="more-row"><span class="muted">Loaded '+items.length+' entries</span>'+btn('Load older entries','auditMore')+'</div>':''}</section>`;
+}
+async function loadAudit(append=false){
+  if(append&&auditLoading)return;
+  const request=++auditSeq;
+  auditLoading=true;
+  const params=new URLSearchParams({type:auditType,limit:'50'});
+  if(append&&auditState?.nextBefore)params.set('before',auditState.nextBefore);
+  try{
+    const res=await apiPath('/api/audit?'+params.toString());
+    if(request!==auditSeq || view!=='Audit Log')return;
+    if(append&&auditState){
+      const existing=new Set(auditState.events.map(e=>e.source+':'+e.id));
+      const merged=[...auditState.events,...res.events.filter(e=>!existing.has(e.source+':'+e.id))];
+      auditState={...res,events:merged};
+    }else{
+      auditState=res;
+    }
+    const box=$('audit-panel');
+    if(box&&view==='Audit Log')box.innerHTML=auditViewHtml();
+  }catch(err){
+    if(request===auditSeq)feedback(err.message);
+  }finally{
+    if(request===auditSeq)auditLoading=false;
+  }
+}
 async function dashboard(){
   const seq=++viewSeq;
   const nextData=await api('dashboard');
   if(seq!==viewSeq)return;
   revokePhoto();data=nextData;me=data.me;current=null;
   const edit=level(me)<4;
-  const pages=['My desk','Stories','Calendar','Staff','Portfolio','Announcements'];
+  const canAudit=level(me)<=0;
+  const pages=['My desk','Stories','Calendar','Staff','Portfolio','Announcements',...(canAudit?['Audit Log']:[])];
+  if(!pages.includes(view))view='My desk';
   $('user').innerHTML=`${name(me.id)} · ${esc(me.role)} ${btn('Change password','changePassword')} ${btn('Sign out','logout')}`;
   $('nav').innerHTML=pages.map(v=>`<button type="button" class="${v===view?'active':''}" data-cmd="view" data-view="${esc(v)}">${esc(v)}</button>`).join('')+link('Newspaper Builder','/admin/edition')+(edit?link('Decap CMS','/admin/'):'');
   const all=data.stories;
@@ -149,7 +360,8 @@ async function dashboard(){
   let html=`<div class="tools"><div><small>${esc(me.desk)} · ${today()}</small><h1>${esc(view)}</h1></div><div class="row">
   ${view==='Staff'&&level(me)<2?btn('Invite staff','staff','',''):''}
   ${btn('Pitch a story','pitch')}${edit?btn('Assign story','assign','',''):''}</div></div>`;
-  if(view==='Announcements')html+='<section><div class="tools"><h2>Staff updates</h2>'+ (edit?btn('New announcement','compose','',''):'') +btn('Refresh','back')+'</div>'+noticeList()+'</section>';
+  if(view==='Audit Log')html+='<div id="audit-panel">'+auditViewHtml()+'</div>';
+  else if(view==='Announcements')html+='<section><div class="tools"><h2>Staff updates</h2>'+ (edit?btn('New announcement','compose','',''):'') +btn('Refresh','back')+'</div>'+noticeList()+'</section>';
   else if(view==='Staff')html+=directory();
   else {
     html+=select('Semester','termFilter',[['','All semesters'],...new Set(all.map(s=>s.term))],term);
@@ -160,25 +372,40 @@ async function dashboard(){
         <aside><section><h2>Announcements</h2><div class="row">${edit?btn('New announcement','compose','',''):''}${btn('View all','announcements')}</div>${noticeList(true)}</section>
         <section><h3>Reminders</h3>${data.mail?'Email notifications are enabled. Deadline reminders run daily.':'Email delivery is off. Check your desk for deadlines and review requests.'}</section></aside></div>`;
     }else if(view==='Calendar'){
-      html+='<section><div class="tools"><h2>Coverage deadlines</h2>'+link('Campus events','/pages/events')+'</div>'+list(stories.filter(s=>s.due&&!['Published','Declined'].includes(s.stage)).sort(byDue))+'</section>';
+      html+='<section><div class="tools"><h2>Coverage deadlines</h2>'+link('Campus events','/pages/events')+'</div>'+calendarGridHtml(stories)+'<h3>Upcoming list</h3>'+list(stories.filter(s=>s.due&&!['Published','Declined'].includes(s.stage)).sort(byDue))+'</section>';
     }else if(view==='Portfolio'){
       html+='<section><h2>My published work</h2>'+list(stories.filter(s=>s.writer===me.id&&s.stage==='Published'))+'</section>';
     }else{
       const tabs=['All','Pitch','Assigned','In progress','Submitted','Changes requested','Approved','Published','Declined'];
-      html+='<section><div class="tabs">'+tabs.map(v=>btn(v,'filter',v,filter===v?'active':'')).join('')+'</div>'+list(stories.filter(s=>filter==='All'||s.stage===filter))+'</section>';
+      const staffChoices=[['','Anyone'],...data.team.map(u=>[u.id,u.name])];
+      html+=`<section><div class="tabs">${tabs.map(v=>btn(v,'filter',v,filter===v?'active':'')).join('')}</div>
+        <div class="filters">
+          <label>Search<input type="search" name="storySearch" maxlength="120" value="${esc(storySearch)}" placeholder="Title, summary, or author"></label>
+          ${select('Section','storyDesk',[['','All sections'],...data.desks],storyDesk)}
+          ${select('Writer or editor','storyPerson',staffChoices,storyPerson)}
+          <label class="choice"><input type="checkbox" name="storyOverdue" ${storyOverdue?'checked':''}>Overdue only</label>
+        </div>
+        <div class="row">${btn('Clear filters','clearFilters')}</div>
+        <div id="story-results">${storyResultsHtml(stories)}</div></section>`;
     }
   }
   app.innerHTML=html;window.scrollTo(0,0);
+  if(view==='Audit Log'&&!auditState)loadAudit(false);
 }
 function staff(id){
   const u=person(id)||{};
+  const emailSection=id&&level(me)<0?`<div class="danger-divider"><h3>Update email address</h3>
+    <p class="muted">Changing the email signs this user out of all active sessions and invalidates existing password links.</p>
+    ${form('staffEmail',input('New email address','email',u.email,'email',254)+
+      '<label class="choice"><input type="checkbox" name="sendLink" '+(data.mail&&u.active?'checked':'disabled')+'>Email a new setup or reset link</label>'+
+      submit('Update email','','alt'))}</div>`:'';
   popup(id?'Manage staff member':'Invite a staff member',form('staff',
     input('Full name','name',u.name,'text',90)+(id?'<p>'+esc(u.email)+'</p>':input('Email address','email','','email',254))+
     '<div class="grid">'+select('Position','role',data.roles.slice(level(me)<0?0:level(me)+2),u.role||'Writer')+select('Section','desk',data.desks,u.desk||me.desk)+'</div>'+
     select('Reports to','manager',[['','No supervisor'],...people(active().filter(p=>p.id!==id && level(p)<4))],u.manager)+
     (id?select('Account','active',[[1,'Active'],[0,'Deactivate']],u.active):'')+
-    '<div class="row">'+submit(id?'Save changes':'Email invitation')+(id&&u.active?btn('Email password link','reset',id):'')+'</div>'));
-  modal.querySelector('form').dataset.id=id;
+    '<div class="row">'+submit(id?'Save changes':'Email invitation')+(id&&u.active?btn('Email password link','reset',id):'')+'</div>')+emailSection);
+  for(const el of modal.querySelectorAll('form'))el.dataset.id=id;
 }
 function assignment(assign,id){
   const s=id?current.story:{};
@@ -220,6 +447,7 @@ async function refreshHistory(storyId,seq,viewToken,expectedVersion){
     current.history=refreshed.history;
     const box=$('story-history');
     if(box)box.innerHTML=historyHtml(refreshed.history);
+    renderStoryDiff();
   }catch{}
 }
 async function openStory(id){
@@ -246,6 +474,7 @@ async function openStory(id){
   ${s.link?'<a href="'+esc(s.link)+'" target="_blank" rel="noopener">Read published story ↗</a>':''}
   </section>
   ${photoForm(current.photo,writing)}
+  <div id="story-diff"></div>
   ${publishing?`<section><h2>Publishing handoff</h2><p>Copy the approved story into a new ${esc(s.desk)} entry in Decap. Review the formatting and publish there, then add the live article link below.</p>
   <div class="row">${btn('Copy article text','copyBody')}${btn('Download Markdown','download')}${decap(s,current.photo)}</div>
   ${form('published',input('Published URL','link','','url',600)+submit('Confirm publication'))}</section>`:''}
@@ -255,6 +484,7 @@ async function openStory(id){
     (canReview&&['Submitted','Approved'].includes(s.stage)?submit('Request changes','revise','alt'):'')+
     (canReview&&s.stage==='Submitted'?submit('Approve','approve'):'')+'</div>')}
   </section><section id="story-history">${historyHtml(history)}</section></aside></div>`;
+  renderStoryDiff();
   if(current.photo)await loadPhoto(id);
   window.scrollTo(0,0);
 }
@@ -268,12 +498,20 @@ function download(){
 const unsaved=()=>dirty||savingDraft||submittingDraft;
 const leave=()=>!unsaved()||confirm(savingDraft||submittingDraft?'A save is still in progress. Leave and discard unsaved draft changes?':'Discard unsaved draft changes?');
 window.onbeforeunload=e=>{if(unsaved()){e.preventDefault();e.returnValue=''}};
-document.oninput=e=>{if(e.target.closest('[data-action="draft"]')&&!submittingDraft)dirty=true};
+document.oninput=e=>{
+  if(e.target.closest('[data-action="draft"]')&&!submittingDraft)dirty=true;
+  if(e.target.name==='storySearch'){storySearch=e.target.value;storyLimit=20;renderStoryResults();}
+};
 document.onchange=e=>{
   if(e.target.name==='showPasswords'){
     for(const box of e.target.form.querySelectorAll('input[name=password],input[name=repeat]'))box.type=e.target.checked?'text':'password';
   }
-  if(e.target.name==='termFilter'){term=e.target.value;dashboard().catch(e=>feedback(e.message))}};
+  if(e.target.name==='termFilter'){term=e.target.value;storyLimit=20;dashboard().catch(e=>feedback(e.message));}
+  if(e.target.name==='storyDesk'){storyDesk=e.target.value;storyLimit=20;renderStoryResults();}
+  if(e.target.name==='storyPerson'){storyPerson=e.target.value;storyLimit=20;renderStoryResults();}
+  if(e.target.name==='storyOverdue'){storyOverdue=e.target.checked;storyLimit=20;renderStoryResults();}
+  if(e.target.name==='diffPair'){renderStoryDiff(e.target.value);}
+};
 document.onclick=async e=>{
   const button=e.target.closest('button[data-cmd]');
   if(!button)return;
@@ -310,6 +548,14 @@ document.onclick=async e=>{
     }
     if(!leave())return;
     dirty=false;
+    if(cmd==='moreStories'){storyLimit+=20;return renderStoryResults();}
+    if(cmd==='clearFilters'){storySearch='';storyDesk='';storyPerson='';storyOverdue=false;filter='All';storyLimit=20;return await dashboard();}
+    if(cmd==='calPrev'){calMonth=shiftMonth(calMonth||today().slice(0,7),-1);return await dashboard();}
+    if(cmd==='calNext'){calMonth=shiftMonth(calMonth||today().slice(0,7),1);return await dashboard();}
+    if(cmd==='calToday'){calMonth=today().slice(0,7);return await dashboard();}
+    if(cmd==='auditType'){auditType=id;auditState=null;const box=$('audit-panel');if(box)box.innerHTML=auditViewHtml();return await loadAudit(false);}
+    if(cmd==='auditRefresh'){auditState=null;const box=$('audit-panel');if(box)box.innerHTML=auditViewHtml();return await loadAudit(false);}
+    if(cmd==='auditMore'){return await loadAudit(true);}
     if(cmd==='announcements'){view='Announcements';return await dashboard()}
     if(cmd==='acknowledge'||cmd==='closeNotice'){
       if(cmd==='closeNotice'&&!confirm('Close this announcement and stop outstanding reminders?'))return;
@@ -318,8 +564,8 @@ document.onclick=async e=>{
     }
     if(cmd==='logout'){await api('logout');return login()}
     if(cmd==='open')return await openStory(+id);
-    if(cmd==='view'){view=button.dataset.view||view;filter='All'}
-    if(cmd==='filter')filter=id;
+    if(cmd==='view'){view=button.dataset.view||view;filter='All';storyLimit=20;if(view==='Audit Log')auditState=null;}
+    if(cmd==='filter'){filter=id;storyLimit=20;}
     await dashboard();
   }catch(err){feedback(err.message)}
 };
@@ -340,6 +586,10 @@ document.onsubmit=async e=>{
   if(f.dataset.id!==undefined)body.id=+f.dataset.id;
   else if(current)body.id=current.story.id;
   if(current)body.version=current.story.version;
+  if(action==='staffEmail'){
+    body.sendLink=!!body.sendLink;
+    if(!confirm('Change this account email to '+body.email+'? This signs the user out of all sessions and invalidates existing password links.'))return;
+  }
   if(action==='staff'&&!body.id&&data.mail){
     if(!confirm('Create this account and email the invitation to '+body.email+'?'))return;
 
@@ -362,7 +612,9 @@ document.onsubmit=async e=>{
   }
   try{
     if(['login','setPassword','forgot'].includes(action))return await passwordAction(action,body);
-    const result=action==='photo'?await uploadPhoto(body):await api(action,body);
+    const result=action==='photo'?await uploadPhoto(body)
+      :action==='staffEmail'?await apiPath('/api/staff/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:body.id,email:body.email,sendLink:body.sendLink})})
+      :await api(action,body);
     if(action==='save'){
       if(seq!==draftSeq || viewToken!==viewSeq || current?.story.id!==submittedStoryId || !f.isConnected)return;
       const nextVersion=Number.isInteger(result.version)?result.version:(Number(submittedVersion)||0)+1;
@@ -381,7 +633,8 @@ document.onsubmit=async e=>{
     if(action==='submit' && (seq!==draftSeq || viewToken!==viewSeq || current?.story.id!==submittedStoryId))return;
     if(action==='notice')view='Announcements';
     dirty=false;close();
-    if(result.id)await openStory(result.id);
+    if(action==='staffEmail')await dashboard();
+    else if(result.id)await openStory(result.id);
     else await dashboard();
     if(result.accepted)feedback('Resend accepted the invitation for delivery.');
     else if(result.accepted===false)feedback('Staff saved. Use Manage to retry the invitation.');

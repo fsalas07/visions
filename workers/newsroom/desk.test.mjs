@@ -350,6 +350,7 @@ function createHarness(apiHandler, opts = {}) {
 
   return {
     doc,
+    diffLines: context.diffLines,
     win,
     confirms,
     confirmResults,
@@ -743,4 +744,16 @@ test('expired session (401), version conflict (409), and network failure keep bo
   assert.equal(h.beforeUnloadDirty(), true);
   assert.match(h.feedback().textContent, /Network error.*copy/i);
   assert.equal(h.storageCalls.length, 0);
+});
+
+test('revision comparison preserves unchanged lines, marks edits and keeps entered markup as text', async () => {
+  const h=createHarness(defaultApi(makeFixture()));
+  await flushMicrotasks();
+  const diff=h.diffLines('start\nfirst\nend','start\n<em>next</em>\nend');
+  assert.deepEqual(Array.from(diff, op=>[op.type,op.text]), [
+    ['same','start'],['del','first'],['add','<em>next</em>'],['same','end']
+  ]);
+  assert.equal(h.diffLines('line','line')[0].type,'same');
+  const long=h.diffLines('a\n'.repeat(450),'b\n'.repeat(450));
+  assert.equal(long.filter(op=>op.type==='add').length,450);
 });

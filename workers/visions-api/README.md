@@ -15,6 +15,7 @@ Listing options: `&fields=list` leaves out each article's body (the homepage, se
 fronts, feed and sitemap use it), and `&limit=N` returns only the N newest (strict integer `1`–`100`; invalid values return `400`).
 Article links (`url`) point to `/${section}/${slug}`.
 Responses include `X-Content-Type-Options: nosniff`. Missing `GITHUB_TOKEN` returns `503`.
+Health check: `GET /health` returns `{ ok, bindings: { GITHUB_TOKEN } }` (booleans only, `no-store`, no upstream calls; `200` when configured, `503` otherwise).
 The old `?all=1` mode was removed: nothing used it, and it failed with error 1101 once
 the site passed the per-request subrequest cap (50 on the free plan).
 

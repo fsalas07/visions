@@ -33,6 +33,19 @@ function escapeHtml(s) {
   }[c]));
 }
 
+// Decode percent-encoding up to a fixed pass limit to catch double-encoded
+// traversal attempts (e.g. %252e%252e) without hanging or mis-handling bad %.
+function decodeBounded(value, maxPasses = 3) {
+  let cur = String(value ?? '');
+  for (let i = 0; i < maxPasses; i++) {
+    let next;
+    try { next = decodeURIComponent(cur); } catch { return null; }
+    if (next === cur) return cur;
+    cur = next;
+  }
+  return cur.includes('%') ? null : cur;
+}
+
 // Validate URLs before placing them in href/src attributes.
 // Relative paths must start with a single "/" and contain no ".." or "\".
 function safeUrl(value, { allowHttp = false, allowMailto = false, allowHash = false } = {}) {
@@ -43,11 +56,11 @@ function safeUrl(value, { allowHttp = false, allowMailto = false, allowHash = fa
     if (raw.startsWith('//')) return '';
     try {
       const rawPath = raw.split(/[?#]/)[0];
-      const decodedRaw = decodeURIComponent(rawPath);
-      if (decodedRaw.includes('\\') || /(^|\/)\.\.(\/|$)/.test(rawPath) || /(^|\/)\.\.(\/|$)/.test(decodedRaw)) return '';
+      const decodedRaw = decodeBounded(rawPath);
+      if (decodedRaw === null || decodedRaw.startsWith('//') || /[\x00-\x1f\x7f?#]/.test(decodedRaw) || decodedRaw.includes('\\') || /(^|\/)\.\.(\/|$)/.test(rawPath) || /(^|\/)\.\.(\/|$)/.test(decodedRaw)) return '';
       const parsed = new URL(raw, SITE_URL);
-      const decoded = decodeURIComponent(parsed.pathname);
-      if (parsed.origin !== SITE_URL || decoded.includes('\\') || /(^|\/)\.\.(\/|$)/.test(decoded)) return '';
+      const decoded = decodeBounded(parsed.pathname);
+      if (parsed.origin !== SITE_URL || decoded === null || decoded.includes('\\') || /(^|\/)\.\.(\/|$)/.test(decoded)) return '';
       return raw;
     } catch {
       return '';
@@ -342,18 +355,60 @@ const ALL_SECTIONS = [...EDITORIAL_SECTIONS, 'memorial'];
 async function loadAllArticlesFlat() {
   const cacheKey = 'articles-all';
   const cached = readCache(cacheKey);
-  if (cached) return { articles: cached, ok: true };
+  if (cached) return { articles: cached, ok: true, complete: true };
 
   const lists = await Promise.all(ALL_SECTIONS.map(loadSection));
   const articles = lists.flatMap(list => list || []);
   // Only cache a complete set, so one failed section doesn't hide its
   // articles for the rest of the visit.
   if (lists.every(Boolean)) writeCache(cacheKey, articles);
-  return { articles, ok: lists.some(Boolean) };
+  return { articles, ok: lists.some(Boolean), complete: lists.every(Boolean) };
 }
 
 async function fetchAllArticlesFlat() {
   return (await loadAllArticlesFlat()).articles;
+}
+
+// Compact search index (/published/search-index.json) cuts search payload &
+// sessionStorage usage sharply vs. downloading all 10 full-body JSON files.
+function expandSearchEntry(row) {
+  if (!row || typeof row !== 'object') return null;
+  const mins = Number(row.r);
+  return {
+    slug: String(row.s || ''),
+    section: String(row.k || ''),
+    title: smartQuotes(row.t || ''),
+    url: String(row.u || ''),
+    date: String(row.d || ''),
+    author: String(row.a || ''),
+    tags: Array.isArray(row.g) ? row.g : [],
+    summary: String(row.m || ''),
+    image: String(row.i || ''),
+    readingMinutes: Number.isFinite(mins) && mins > 0 ? Math.round(mins) : null,
+    excerpt: String(row.x || '')
+  };
+}
+
+async function loadSearchIndex() {
+  const cacheKey = 'search-index';
+  const cached = readCache(cacheKey);
+  if (Array.isArray(cached)) {
+    return { articles: cached.map(expandSearchEntry).filter(Boolean), ok: true, fromIndex: true };
+  }
+  try {
+    const res = await fetch('/published/search-index.json', { signal: AbortSignal.timeout(5000) });
+    if (res.ok) {
+      const raw = await res.json();
+      if (Array.isArray(raw) && raw.length && raw.every(r => r && ALL_SECTIONS.includes(r.k)
+        && typeof r.t === 'string' && typeof r.u === 'string' && typeof r.s === 'string')) {
+        const compact = raw;
+        writeCache(cacheKey, compact);
+        return { articles: compact.map(expandSearchEntry).filter(Boolean), ok: true, fromIndex: true };
+      }
+    }
+  } catch { /* Fall back to full section JSONs below. */ }
+  const fallback = await loadAllArticlesFlat();
+  return { ...fallback, fromIndex: false };
 }
 
 // ── SEARCH MATCHING/RANKING ──
@@ -364,12 +419,95 @@ function foldForSearch(s) {
   return (s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
+function foldWithMap(s) {
+  const text = String(s || '');
+  let folded = '';
+  const map = [];
+  let offset = 0;
+  for (const ch of text) {
+    const start = offset;
+    offset += ch.length;
+    const norm = ch.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    folded += norm;
+    for (let i = 0; i < norm.length; i++) map.push([start, offset]);
+  }
+  return { text, folded, map };
+}
+
+function buildSnippetElement(article, queryWords) {
+  if (!queryWords.length) return null;
+  const raw = String(article.excerpt || article.body || article.summary || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\]\([^)]*\)/g, ']')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!raw) return null;
+  const { text, folded, map } = foldWithMap(raw);
+  const ranges = [];
+  for (const w of queryWords) {
+    let idx = 0;
+    while (idx <= folded.length - w.length) {
+      const hit = folded.indexOf(w, idx);
+      if (hit === -1) break;
+      const start = map[hit]?.[0];
+      const end = map[hit + w.length - 1]?.[1];
+      if (typeof start === 'number' && typeof end === 'number' && end > start) {
+        ranges.push([start, end]);
+      }
+      idx = hit + Math.max(1, w.length);
+      if (ranges.length >= 24) break;
+    }
+  }
+  if (!ranges.length) return null;
+  ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const merged = [];
+  for (const r of ranges) {
+    const prev = merged[merged.length - 1];
+    if (prev && r[0] <= prev[1]) prev[1] = Math.max(prev[1], r[1]);
+    else merged.push([...r]);
+  }
+  const firstStart = merged[0][0];
+  let sliceStart = Math.max(0, firstStart - 60);
+  if (sliceStart > 0) {
+    const space = text.indexOf(' ', sliceStart);
+    if (space !== -1 && space < firstStart) sliceStart = space + 1;
+  }
+  let sliceEnd = Math.min(text.length, sliceStart + 200);
+  if (sliceEnd < text.length) {
+    const space = text.lastIndexOf(' ', sliceEnd);
+    if (space > firstStart) sliceEnd = space;
+  }
+  const p = document.createElement('p');
+  p.className = 'search-snippet';
+  if (sliceStart > 0) p.append('…');
+  let cursor = sliceStart;
+  for (const [start, end] of merged) {
+    if (end <= cursor) continue;
+    if (start >= sliceEnd) break;
+    const hs = Math.max(start, cursor);
+    const he = Math.min(end, sliceEnd);
+    if (hs > cursor) p.append(text.slice(cursor, hs));
+    const mark = document.createElement('mark');
+    mark.textContent = text.slice(hs, he);
+    p.append(mark);
+    cursor = he;
+  }
+  if (cursor < sliceEnd) p.append(text.slice(cursor, sliceEnd));
+  if (sliceEnd < text.length) p.append('…');
+  return p;
+}
+
+function getQueryWords(query) {
+  return [...new Set(foldForSearch(query).split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2))];
+}
+
 function scoreArticleForSearch(article, queryWords) {
   const title = foldForSearch(article.title);
   const author = foldForSearch(article.author);
   const summary = foldForSearch(article.summary);
-  // Match the body's text, not HTML tags or link/image URLs.
-  const body = foldForSearch((article.body || '').replace(/<[^>]*>/g, ' ').replace(/\]\([^)]*\)/g, '] '));
+  // Match the body/excerpt text, not HTML tags or link/image URLs.
+  const bodyText = article.excerpt !== undefined && article.excerpt !== '' ? article.excerpt : (article.body || '');
+  const body = foldForSearch(bodyText.replace(/<[^>]*>/g, ' ').replace(/\]\([^)]*\)/g, '] '));
   let score = 0;
   for (const w of queryWords) {
     if (title.includes(w)) score += 3;
@@ -381,12 +519,12 @@ function scoreArticleForSearch(article, queryWords) {
 }
 
 function searchArticles(articles, query) {
-  const queryWords = foldForSearch(query).split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2);
+  const queryWords = getQueryWords(query);
   if (!queryWords.length) return [];
   return articles
     .map(a => ({ article: a, score: scoreArticleForSearch(a, queryWords) }))
     .filter(r => r.score > 0)
-    .sort((x, y) => y.score - x.score || new Date(y.article.date) - new Date(x.article.date))
+    .sort((x, y) => y.score - x.score || (Date.parse(y.article.date) || 0) - (Date.parse(x.article.date) || 0))
     .map(r => r.article);
 }
 
@@ -626,13 +764,22 @@ async function renderSearchPage() {
   if (!resultsEl) return;
 
   const params = new URLSearchParams(window.location.search);
-  const query = (params.get('q') || '').trim();
+  const initialQuery = (params.get('q') || '').trim();
   const heading = document.getElementById('search-query-display');
+  const queryInput = document.getElementById('story-query');
   const year = document.getElementById('archive-year');
   const term = document.getElementById('archive-term');
-  document.querySelectorAll('input[name=q]').forEach(input => { input.value = query; });
+  const sectionSel = document.getElementById('archive-section');
+  const authorSel = document.getElementById('archive-author');
+  const fullText = document.getElementById('archive-full');
+  fullText.checked = params.get('full') === '1';
+  const form = queryInput?.form || year?.form;
+  document.querySelectorAll('input[name=q]').forEach(input => { input.value = initialQuery; });
   resultsEl.innerHTML = '<p class="page-status" role="status">Searching every section…</p>';
-  const { articles: all, ok } = await loadAllArticlesFlat();
+
+  const { articles: all, ok, fromIndex } = await loadSearchIndex();
+  let fullArticles = fromIndex ? null : all;
+  let loadingFull = null;
   if (!all.length) {
     const msg = ok ? 'No stories are available right now.' : 'The archive is temporarily unavailable. Please try again shortly.';
     resultsEl.innerHTML = `<p class="page-status" role="status">${escapeHtml(msg)}</p>`;
@@ -645,50 +792,143 @@ async function renderSearchPage() {
   for (const a of all) {
     if (!Number.isFinite(Date.parse(a.date))) continue;
     const [month, y] = format.format(new Date(a.date)).split('/');
-    dates.set(a, { year: y, term: month <= 5 ? 'Spring' : month <= 8 ? 'Summer' : 'Fall' });
+    dates.set(a.url, { year: y, term: month <= 5 ? 'Spring' : month <= 8 ? 'Summer' : 'Fall' });
   }
   const years = [...new Set([...dates.values()].map(d => d.year))].sort().reverse();
   for (const y of years) year.add(new Option(y, y));
   if (years.includes(params.get('year'))) year.value = params.get('year');
+
   term.value = params.get('term') || '';
   if (!term.value) term.value = '';
-  const submitFilter = () => {
-    if (year.form?.requestSubmit) year.form.requestSubmit();
-    else year.form?.submit();
+
+  const sectionNames = {
+    'news': 'News', 'sports': 'Sports', 'opinion': 'Opinion', 'features': 'Features',
+    'multimedia': 'Multimedia', 'data': 'Data', 'arts-culture': 'Arts & Culture',
+    'off-campus': 'Off-Campus', 'campus-announcements': 'Campus Announcements', 'memorial': 'Obituary'
   };
-  year.addEventListener('change', submitFilter);
-  term.addEventListener('change', submitFilter);
-  const period = [term.value, year.value].filter(Boolean).join(' ');
-  const filtered = all.filter(a => (!year.value || dates.get(a)?.year === year.value)
-    && (!term.value || dates.get(a)?.term === term.value));
-  const results = query ? searchArticles(filtered, query)
-    : filtered.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
-  heading.textContent = query ? `Search results for “${query}”` : 'Story Archive';
-  document.title = `${heading.textContent} | The Panther Vision`;
+  if (sectionSel) {
+    const presentSections = ALL_SECTIONS.filter(s => all.some(a => a.section === s));
+    for (const s of presentSections) sectionSel.add(new Option(sectionNames[s] || s, s));
+    const reqSection = params.get('section') || '';
+    if (presentSections.includes(reqSection)) sectionSel.value = reqSection;
+  }
+
+  if (authorSel) {
+    const authors = [...new Set(all.map(a => String(a.author || '').trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b));
+    for (const name of authors) authorSel.add(new Option(name, name));
+    const reqAuthor = params.get('author') || '';
+    if (authors.includes(reqAuthor)) authorSel.value = reqAuthor;
+  }
+
   const count = document.createElement('p');
   count.id = 'results-count';
   count.className = 'archive-count';
   count.setAttribute('role', 'status');
   count.setAttribute('aria-live', 'polite');
-  count.textContent = `${results.length} ${results.length === 1 ? 'story' : 'stories'}${period ? ' · ' + period : ''}`;
-  if (!results.length) count.textContent += ' · Try another term or clear the filters.';
-  resultsEl.replaceChildren(count);
+
   const more = document.createElement('button');
   more.type = 'button';
   more.className = 'archive-more';
   more.textContent = 'Show more stories';
   resultsEl.after(more);
+
+  let results = [];
+  let queryWords = [];
   let shown = 0;
+
   function showBatch() {
     const batch = results.slice(shown, shown + 20);
     const previous = resultsEl.lastElementChild;
-    resultsEl.insertAdjacentHTML('beforeend', batch.map(a => storyRow(a, a.url, a.section)).join(''));
-    if (shown) previous.nextElementSibling?.querySelector('h2 a')?.focus();
+    const html = batch.map(a => storyRow(a, a.url, a.section)).join('');
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const cards = Array.from(tpl.content.children);
+    batch.forEach((a, i) => {
+      const snippet = buildSnippetElement(a, queryWords);
+      const textWrap = cards[i]?.querySelector('.story-text');
+      if (snippet && textWrap) textWrap.append(snippet);
+    });
+    resultsEl.append(tpl.content);
+    if (shown) previous?.nextElementSibling?.querySelector('h2 a')?.focus();
     shown += batch.length;
     more.hidden = shown >= results.length;
   }
+
+  function applyFilters(syncUrl = true) {
+    const query = (queryInput?.value || '').trim();
+    const selYear = year.value;
+    const selTerm = term.value;
+    const selSection = sectionSel?.value || '';
+    const selAuthor = authorSel?.value || '';
+    queryWords = getQueryWords(query);
+
+    if (syncUrl && history.replaceState) {
+      const next = new URLSearchParams();
+      if (query) next.set('q', query);
+      next.set('archive', '1');
+      if (fullText.checked) next.set('full', '1');
+      if (selYear) next.set('year', selYear);
+      if (selTerm) next.set('term', selTerm);
+      if (selSection) next.set('section', selSection);
+      if (selAuthor) next.set('author', selAuthor);
+      history.replaceState(null, '', `${location.pathname}?${next.toString()}`);
+    }
+
+    if (fullText.checked && query && !fullArticles) {
+      count.textContent = 'Searching full articles…';
+      resultsEl.replaceChildren(count);
+      more.hidden = true;
+      if (!loadingFull) {
+        loadingFull = loadAllArticlesFlat().then(({articles, complete}) => {
+          loadingFull = null;
+          if (complete) fullArticles = articles;
+          if (!fullText.checked || !queryInput.value.trim()) return;
+          if (complete) applyFilters(false);
+          else count.textContent = 'Full text is temporarily unavailable. Clear the full text option to search the index.';
+        });
+      }
+      return;
+    }
+    const source = fullText.checked && query ? fullArticles : all;
+    const filtered = source.filter(a =>
+      (!selYear || dates.get(a.url)?.year === selYear) &&
+      (!selTerm || dates.get(a.url)?.term === selTerm) &&
+      (!selSection || a.section === selSection) &&
+      (!selAuthor || String(a.author || '').trim() === selAuthor)
+    );
+    results = query ? searchArticles(filtered, query)
+      : filtered.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+
+    heading.textContent = query ? `Search results for “${query}”` : 'Story Archive';
+    document.title = `${heading.textContent} | The Panther Vision`;
+    const filtersLabel = [
+      selSection ? (sectionNames[selSection] || selSection) : '',
+      selAuthor,
+      [selTerm, selYear].filter(Boolean).join(' ')
+    ].filter(Boolean).join(' · ');
+    count.textContent = `${results.length} ${results.length === 1 ? 'story' : 'stories'}${filtersLabel ? ' · ' + filtersLabel : ''}`;
+    if (!results.length) count.textContent += ' · Try another term or clear the filters.';
+    shown = 0;
+    resultsEl.replaceChildren(count);
+    showBatch();
+  }
+
+  let timer;
+  queryInput?.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => applyFilters(true), 150);
+  });
+  [year, term, sectionSel, authorSel, fullText].filter(Boolean).forEach(sel => {
+    sel.addEventListener('change', () => applyFilters(true));
+  });
+  form?.addEventListener('submit', event => {
+    event.preventDefault();
+    clearTimeout(timer);
+    applyFilters(true);
+  });
   more.addEventListener('click', showBatch);
-  showBatch();
+  applyFilters(false);
 }
 
 // ── AUTHOR AND TAG PAGES ──
@@ -705,13 +945,14 @@ async function renderFilterPage() {
   headingEl.textContent = value ? `${label} ${value}` : label.replace(/ by$| tagged$/, '');
   document.title = `${headingEl.textContent} | The Panther Vision`;
 
-  const same = (x, y) => foldForSearch(x) === foldForSearch(y);
-  const { articles: all, ok } = value ? await loadAllArticlesFlat() : { articles: [], ok: true };
+  const same = (x, y) => foldForSearch(x).trim() === foldForSearch(y).trim();
+  const { articles: all, ok } = value ? await loadSearchIndex() : { articles: [], ok: true };
   const matches = value ? all.filter(a => a.section !== 'memorial' && (kind === 'author'
     ? same(a.author, value)
     : (a.tags || []).some(tag => same(tag, value)))) : [];
   matches.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
 
+  if (!ok && resultsEl.querySelector('.story-row')) return;
   resultsEl.innerHTML = matches.map(a => storyRow(a, a.url, a.section)).join('');
   const emptyText = document.getElementById('filter-empty-text');
   if (emptyText) {
@@ -880,9 +1121,10 @@ function resizablePath(src) {
   if (!RESIZE_IMAGES || /[\u0000-\u001F\u007F\\]/.test(path)) return '';
   if (!/^\/assets\/images\/[^?#]+\.(jpe?g|png|webp|avif)$/i.test(path)) return '';
   if (/(^|\/)\.\.(\/|$)/.test(path)) return '';
+  const decoded = decodeBounded(path);
+  if (decoded === null || decoded.includes('\\') || /(^|\/)\.\.(\/|$)/.test(decoded)) return '';
+  if (!decoded.startsWith('/assets/images/') || /[\x00-\x1f\x7f?#]/.test(decoded)) return '';
   try {
-    const decoded = decodeURI(path);
-    if (decoded.includes('\\') || /(^|\/)\.\.(\/|$)/.test(decoded)) return '';
     return encodeURI(decoded).replace(/,/g, '%2C');
   } catch { return ''; }
 }
@@ -919,9 +1161,17 @@ function storyImage(a, url, lazy, priority, sizes = IMAGE_SIZES.card) {
   return `<a href="${escapeHtml(href)}" class="story-thumb"><img src="${escapeHtml(source)}"${responsiveAttrs(source, sizes)} alt="${escapeHtml(a.title)}" class="story-img"${loading}${fetchPriority} /></a>`;
 }
 
+function articleReadMinutes(a) {
+  const raw = a?.readingMinutes ?? a?.r;
+  const mins = Number(raw);
+  return Number.isFinite(mins) && mins > 0 ? Math.round(mins) : null;
+}
+
 function storyByline(a, withTime) {
   const time = withTime ? ` <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span>` : '';
-  return `<div class="story-byline">${escapeHtml(a.author)}${time}</div>`;
+  const mins = withTime ? articleReadMinutes(a) : null;
+  const read = mins ? ` <span class="meta-divider">|</span> <span class="story-reading-time">${mins} min read</span>` : '';
+  return `<div class="story-byline">${escapeHtml(a.author)}${time}${read}</div>`;
 }
 
 // Main-list item: 4:3 thumb | KICKER | time, headline, byline, abstract.
@@ -929,11 +1179,13 @@ function storyByline(a, withTime) {
 // kicker would only repeat the page's section, so the time joins the byline.
 function storyRow(a, url, section, { kicker = true } = {}) {
   const href = safeUrl(url);
+  const mins = kicker ? articleReadMinutes(a) : null;
+  const read = mins ? ` <span class="meta-divider">|</span> <span class="story-reading-time">${mins} min read</span>` : '';
   return `
     <article class="story story-row">
       ${storyImage(a, href, true)}
       <div class="story-text">
-        ${kicker ? `<div class="story-meta"><span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span></div>` : ''}
+        ${kicker ? `<div class="story-meta"><span class="section-tag">${sectionLabel(section)}</span> <span class="meta-divider">|</span> <span class="story-time">${timeAgo(a.date)}</span>${read}</div>` : ''}
         <h2 class="story-headline"><a href="${escapeHtml(href)}">${escapeHtml(a.title)}</a></h2>
         ${storyByline(a, !kicker)}
         ${a.summary ? `<p class="story-abstract">${escapeHtml(a.summary)}</p>` : ''}
@@ -1049,7 +1301,7 @@ function showArticleNotFound(el) {
 // Mirrors readingMinutes in functions/pages/article.js.
 function readingMinutes(body) {
   const words = String(body || '').replace(/<[^>]*>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.round(words / 200));
+  return Math.max(1, Math.round(words / 220));
 }
 
 // Mirrors articleExtras in functions/pages/article.js: correction, author box, tags, share
@@ -1169,14 +1421,166 @@ function loadMarked() {
   });
 }
 
+// ── RICH ARTICLE EXPERIENCE ──
+function slugifyHeading(text, usedIds) {
+  const base = foldForSearch(text).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'section';
+  let candidate = base;
+  let n = 2;
+  while (usedIds.has(candidate) || (typeof document !== 'undefined' && document.getElementById(candidate))) {
+    candidate = `${base}-${n++}`;
+  }
+  usedIds.add(candidate);
+  return candidate;
+}
+
+function initReadingProgress(body) {
+  if (!body || document.querySelector('.reading-progress')) return;
+  const bar = document.createElement('div');
+  bar.className = 'reading-progress';
+  bar.setAttribute('aria-hidden', 'true');
+  const fill = document.createElement('div');
+  fill.className = 'reading-progress-fill';
+  bar.append(fill);
+  document.body.append(bar);
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    const rect = body.getBoundingClientRect();
+    const total = Math.max(1, body.offsetHeight - window.innerHeight * 0.65);
+    const passed = Math.min(total, Math.max(0, -rect.top + window.innerHeight * 0.15));
+    fill.style.transform = `scaleX(${Math.min(1, Math.max(0, passed / total))})`;
+  };
+  const schedule = () => {
+    if (!ticking) { ticking = true; requestAnimationFrame(update); }
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule, { passive: true });
+  update();
+}
+
+function initArticleToc(body) {
+  if (!body || document.querySelector('.article-toc')) return;
+  const headings = Array.from(body.querySelectorAll('h2, h3'))
+    .filter(h => !h.closest('.flourish-embed') && !h.closest('#more-from-section') && h.textContent.trim());
+  if (headings.length < 3) return;
+  const usedIds = new Set();
+  const details = document.createElement('details');
+  details.className = 'article-toc';
+  const summary = document.createElement('summary');
+  summary.textContent = 'In this story';
+  const list = document.createElement('ol');
+  headings.forEach(h => {
+    if (!h.id) h.id = slugifyHeading(h.textContent, usedIds);
+    else usedIds.add(h.id);
+    const li = document.createElement('li');
+    if (h.tagName === 'H3') li.className = 'toc-sub';
+    const a = document.createElement('a');
+    a.href = `#${h.id}`;
+    a.textContent = h.textContent.trim();
+    li.append(a);
+    list.append(li);
+  });
+  details.append(summary, list);
+  body.before(details);
+}
+
+function initImageLightbox(el) {
+  const images = Array.from(el.querySelectorAll('#article-hero-img img, #article-body img'))
+    .filter(img => !img.closest('a') && safeUrl(img.getAttribute('src') || ''));
+  if (!images.length) return;
+  let dialog = null;
+  let lastTrigger = null;
+  const ensureDialog = () => {
+    if (dialog) return dialog;
+    dialog = document.createElement('dialog');
+    dialog.className = 'image-lightbox';
+    dialog.setAttribute('aria-label', 'Image viewer');
+    const inner = document.createElement('div');
+    inner.className = 'image-lightbox-inner';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'lightbox-close';
+    closeBtn.textContent = 'Close';
+    const preview = document.createElement('img');
+    preview.alt = '';
+    const caption = document.createElement('p');
+    caption.className = 'lightbox-caption';
+    inner.append(closeBtn, preview, caption);
+    dialog.append(inner);
+    closeBtn.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', () => { lastTrigger?.focus?.(); lastTrigger = null; });
+    document.body.append(dialog);
+    return dialog;
+  };
+  const open = img => {
+    const src = safeUrl(img.currentSrc || img.getAttribute('src') || '') || safeUrl(img.getAttribute('src') || '');
+    if (!src) return;
+    const dlg = ensureDialog();
+    const preview = dlg.querySelector('img');
+    const capEl = dlg.querySelector('.lightbox-caption');
+    preview.src = src;
+    preview.alt = img.alt || '';
+    const figCap = img.closest('figure')?.querySelector('figcaption')?.textContent?.trim() || img.alt || '';
+    capEl.textContent = figCap;
+    capEl.hidden = !figCap;
+    lastTrigger = img;
+    dlg.showModal();
+  };
+  images.forEach(img => {
+    img.tabIndex = 0;
+    img.setAttribute('role', 'button');
+    img.setAttribute('aria-label', img.alt ? `Enlarge image: ${img.alt}` : 'Enlarge image');
+    img.addEventListener('click', () => open(img));
+    img.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        open(img);
+      }
+    });
+  });
+}
+
+function initNativeShare(el) {
+  if (typeof navigator.share !== 'function') return;
+  const shareBar = el.querySelector('.article-share');
+  if (!shareBar || shareBar.querySelector('.native-share')) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'native-share';
+  btn.textContent = 'Share';
+  btn.addEventListener('click', () => {
+    const url = shareBar.querySelector('.copy-link')?.dataset.url || location.href;
+    const title = document.getElementById('article-headline')?.textContent?.trim() || document.title;
+    navigator.share({ title, url }).catch(err => {
+      if (err?.name !== 'AbortError') return;
+    });
+  });
+  const copyBtn = shareBar.querySelector('.copy-link');
+  if (copyBtn) shareBar.insertBefore(btn, copyBtn);
+  else shareBar.append(btn);
+}
+
+function enhanceArticle(el) {
+  if (!el || el.hasAttribute('data-static') || el.dataset.enhanced === '1') return;
+  const body = document.getElementById('article-body');
+  if (!body) return;
+  el.dataset.enhanced = '1';
+  initReadingProgress(body);
+  initArticleToc(body);
+  initImageLightbox(el);
+  initNativeShare(el);
+  window.PVReadingList?.enhanceShare?.();
+}
+
 async function renderArticlePage() {
   const el = document.getElementById('article-container');
   if (!el) return;
   // 404.html reuses this layout with fixed text.
   if (el.hasAttribute('data-static')) return;
   // functions/pages/article.js already rendered the story (or its 404) into
-  // the HTML: keep it as is, and only fill the "More from" list.
-  if (el.hasAttribute('data-ssr')) { fillMoreFromSection(); return; }
+  // the HTML: keep it as is, and only fill the "More from" list + enhancements.
+  if (el.hasAttribute('data-ssr')) { enhanceArticle(el); fillMoreFromSection(); return; }
   const params = new URLSearchParams(window.location.search);
   const [, folder, file] = location.pathname.split('/');
   const section = folder === 'pages' ? params.get('section') : folder;
@@ -1213,11 +1617,12 @@ async function renderArticlePage() {
     const hasCover = Boolean(coverSrc);
     const summary = data.summary?.trim();
     const showDeck = summary && (hasCover || !data.body?.trimStart().startsWith(summary));
+    const readMins = articleReadMinutes(data) || readingMinutes(data.body);
     el.innerHTML = `
     <span class="section-tag">${sectionLabel(section)}</span>
     <h1 id="article-headline">${escapeHtml(data.title)}</h1>
     ${showDeck ? `<p id="article-subheadline">${escapeHtml(summary)}</p>` : ''}
-    <p class="author-meta"><span class="article-author">By <a href="/pages/author?name=${encodeURIComponent(data.author || '')}">${escapeHtml(data.author)}</a></span>${date ? ` <span class="meta-divider">|</span> <span class="article-date">${date}</span>` : ''} <span class="meta-divider">|</span> <span class="article-reading-time">${readingMinutes(data.body)} min read</span></p>
+    <p class="author-meta"><span class="article-author">By <a href="/pages/author?name=${encodeURIComponent(data.author || '')}">${escapeHtml(data.author)}</a></span>${date ? ` <span class="meta-divider">|</span> <span class="article-date">${date}</span>` : ''} <span class="meta-divider">|</span> <span class="article-reading-time">${readMins} min read</span></p>
     ${hasCover ? `<div id="article-hero-img">
       <figure>
         <img src="${escapeHtml(cappedSrc(coverSrc))}" alt="${escapeHtml(data.title)}" fetchpriority="high" />
@@ -1232,6 +1637,7 @@ async function renderArticlePage() {
     const body = document.getElementById('article-body');
     body.classList.toggle('has-dropcap', hasDropCap(body));
     runAllowedScripts(el);
+    enhanceArticle(el);
   } catch {
     el.innerHTML = '<p role="status">This story is temporarily unavailable. Please try again shortly.</p>';
   } finally {

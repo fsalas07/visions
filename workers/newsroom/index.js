@@ -23,6 +23,7 @@ function field(value,max=150,optional=false){
   return s;
 }
 const emailOf = v => {
+  check(typeof v==='string' && !/[\x00-\x1f\x7f]/.test(v),'Enter one email address.',400);
   const s=field(v,254).toLowerCase();
   check(!/[\x00-\x1f\x7f]/.test(s) && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(s),'Enter one email address.',400);
   return s;
@@ -78,6 +79,121 @@ function isValidWebp(bytes){
 }
 const now=()=>Math.floor(Date.now()/1000);
 const cookie=(token,age)=>({'Set-Cookie':'__Host-newsroom='+token+'; Max-Age='+age+'; Secure; HttpOnly; Path=/; SameSite=Strict'});
+function maskEmail(email){
+  const s=String(email||'');
+  const at=s.indexOf('@');
+  if(at<1)return '***';
+  return s[0]+'***'+s.slice(at);
+}
+function mailKind(dedup,reason){
+  const d=String(dedup||'');
+  if(d.startsWith('notice:'))return d.endsWith(':0')?'announcement':'announcement_reminder';
+  if(/^\d+-\d+-\d{4}-\d{2}-\d{2}-(true|false)$/.test(d))return 'deadline_reminder';
+  if(/^\d{4}-\d{2}-\d{2}-\d+$/.test(d))return 'weekly_board';
+  const r=String(reason||'');
+  if(r.startsWith('A comment '))return 'comment';
+  if(r.startsWith('Story update')||r.includes('assignment')||r.includes('pitch'))return 'story_update';
+  return 'notification';
+}
+function mailStatus(sent){
+  if(sent>0)return 'accepted';
+  if(sent===-1)return 'unconfirmed';
+  if(sent===-2)return 'skipped';
+  if(sent===-3)return 'failed';
+  return 'queued';
+}
+async function requireSession(req,env){
+  const cookieToken=req.headers.get('Cookie')?.match(/(?:^|; *)__Host-newsroom=([a-f0-9]{40}|[a-f0-9]{64})(?:;|$)/)?.[1]||'';
+  const digest=cookieToken?await hash(cookieToken):'';
+  check(digest,'Sign in to continue.',401);
+  const me=await env.DB.prepare('SELECT s.id,name,email,role,desk,manager FROM sessions t JOIN staff s ON t.person=s.id WHERE digest=? AND t.expires>? AND active=1 AND s.epoch=t.epoch').bind(digest,now()).first();
+  check(me,'Sign in to continue.',401);
+  return {me,digest};
+}
+async function updateStaffEmail(req,env){
+  check(req.method==='POST','Method not allowed.',405);
+  check(req.headers.get('Origin')===new URL(req.url).origin &&
+    req.headers.get('Content-Type')==='application/json');
+  checkContentLength(req,160000);
+  const rawBytes=await readBoundedBytes(req.body,160000);
+  let text;
+  try{text=new TextDecoder('utf-8',{fatal:true}).decode(rawBytes);}catch{throw Response.json({error:'Invalid request body.'},{status:400});}
+  const b=parseObjectJson(text,'request body');
+  const {me}=await requireSession(req,env);
+  check(me.role==='Administrator','Only administrators can change staff email addresses.',403);
+  const id=Number(b.id);
+  check(Number.isInteger(id) && id>0,'Invalid staff ID.',400);
+  check(id!==me.id,'Use another administrator account to change your own email.',403);
+  const email=emailOf(b.email);
+  const db=env.DB;
+  const q=(sql,...params)=>db.prepare(sql).bind(...params);
+  const target=await q('SELECT id,email,active,joined FROM staff WHERE id=?',id).first();
+  check(target,'Staff member not found.',404);
+  check(target.email.toLowerCase()!==email,'Enter a different email address.',400);
+  const dupe=await q('SELECT id FROM staff WHERE email=? AND id<>?',email,id).first();
+  check(!dupe,'This email is already registered.',409);
+  const result=await db.batch([
+    q('UPDATE staff SET email=?,epoch=epoch+1 WHERE id=? AND NOT EXISTS(SELECT 1 FROM staff WHERE email=? AND id<>?)',email,id,email,id),
+    q('DELETE FROM password_links WHERE person=? AND EXISTS(SELECT 1 FROM staff WHERE id=? AND email=?)',id,id,email),
+    q('DELETE FROM sessions WHERE person=? AND EXISTS(SELECT 1 FROM staff WHERE id=? AND email=?)',id,id,email),
+    q("INSERT INTO activity(story,actor,action,note,created) SELECT NULL,?,'Staff email updated',?,? WHERE EXISTS(SELECT 1 FROM staff WHERE id=? AND email=?)",me.id,'Account #'+id+' email updated',now(),id,email)
+  ]);
+  check(result[0].meta.changes,'This email is already registered.',409);
+  if(b.sendLink===true && target.active){
+    const mailResult=await issueLink(env,email,!target.joined);
+    return {ok:true,id,email,accepted:mailResult.accepted};
+  }
+  return {ok:true,id,email};
+}
+async function auditLog(req,env){
+  check(req.method==='GET','Method not allowed.',405);
+  const {me}=await requireSession(req,env);
+  check(me.role==='Administrator'||me.role==='Advisor','You do not have permission for this action.',403);
+  const url=new URL(req.url);
+  const type=url.searchParams.get('type')||'all';
+  check(['story','mail','all'].includes(type),'Invalid audit type.',400);
+  const rawLimit=url.searchParams.get('limit');
+  let limit=50;
+  if(rawLimit!==null && rawLimit!==''){
+    check(/^\d+$/.test(rawLimit),'Invalid limit parameter.',400);
+    limit=Number(rawLimit);
+    check(Number.isSafeInteger(limit) && limit>=1,'Invalid limit parameter.',400);
+    if(limit>100)limit=100;
+  }
+  // A single ordering and cursor keep equally timed events from both tables
+  // together. Delivery time can differ from the order mail entered the queue.
+  const cursor=url.searchParams.get('before');
+  const match=cursor?.match(/^(\d+):(story|mail):(\d+)$/);
+  if(cursor)check(match && Number.isSafeInteger(+match[1]) && Number.isSafeInteger(+match[3]),
+    'Invalid before parameter.',400);
+  const {results}=await env.DB.prepare(`
+    WITH events AS (
+      SELECT coalesce(a.created,0) AS stamp,'story' AS source,a.id,a.actor AS person,
+        a.story,a.action,a.note,NULL AS sent,NULL AS attempts,NULL AS started,NULL AS dedup,NULL AS reason
+        FROM activity a WHERE ? IN ('all','story')
+      UNION ALL
+      SELECT CASE WHEN m.sent>0 THEN m.sent ELSE coalesce(ma.started,0) END,
+        'mail',m.id,m.person,NULL,NULL,NULL,m.sent,ma.attempts,ma.started,m.dedup,m.reason
+        FROM mail m LEFT JOIN mail_attempts ma ON ma.mail_id=m.id WHERE ? IN ('all','mail')
+    )
+    SELECT e.*,u.name,u.email,s.title FROM events e
+      LEFT JOIN staff u ON u.id=e.person LEFT JOIN stories s ON s.id=e.story
+      WHERE (e.stamp,e.source,e.id) < (?,?,?)
+      ORDER BY e.stamp DESC,e.source DESC,e.id DESC LIMIT ?`)
+    .bind(type,type,match?+match[1]:Number.MAX_SAFE_INTEGER,match?.[2]||'story',match?+match[3]:0,limit+1).all();
+  const last=results[limit-1];
+  const nextBefore=results.length>limit?last.stamp+':'+last.source+':'+last.id:null;
+  const events=results.slice(0,limit).map(row=>row.source==='story'?{
+    source:'story',id:row.id,storyId:row.story,storyTitle:row.title||null,
+    actorId:row.person,actorName:row.name||'Unknown',action:row.action||'',created:row.stamp,
+    note:row.action==='Staff email updated'?row.note:''
+  }:{
+    source:'mail',id:row.id,recipientId:row.person,recipientName:row.name||'Unknown',
+    recipientMasked:maskEmail(row.email),kind:mailKind(row.dedup,row.reason),
+    status:mailStatus(row.sent),sent:row.sent,attempts:row.attempts||0,started:row.started||null
+  });
+  return {type,limit,events,nextBefore};
+}
 async function api(req,env,ctx){
   const db=env.DB;
   const q=(sql,...params)=>db.prepare(sql).bind(...params);
@@ -100,25 +216,23 @@ async function api(req,env,ctx){
     b=parseObjectJson(text,'request body');
   }
   const action=b.action;
-  const cookieToken=req.headers.get('Cookie')?.match(/(?:^|; *)__Host-newsroom=([a-f0-9]{40}|[a-f0-9]{64})(?:;|$)/)?.[1]||'';
-  const digest=cookieToken?await hash(cookieToken):'';
   if(action==='logout'){
+    const cookieToken=req.headers.get('Cookie')?.match(/(?:^|; *)__Host-newsroom=([a-f0-9]{40}|[a-f0-9]{64})(?:;|$)/)?.[1]||'';
+    const digest=cookieToken?await hash(cookieToken):'';
     if(digest)await q('DELETE FROM sessions WHERE digest=?',digest).run();
     return Response.json({},{headers:cookie('',0)});
   }
   if(['salt','login','forgot','link','setPassword'].includes(action)){
     return authenticate(req,env,ctx,b,hash,cookie,emailOf);
   }
-  check(digest,'Sign in to continue.',401);
-  const me=await q('SELECT s.id,name,email,role,desk,manager FROM sessions t JOIN staff s ON t.person=s.id WHERE digest=? AND t.expires>? AND active=1 AND s.epoch=t.epoch',digest,now()).first();
-  check(me,'Sign in to continue.',401);
+  const {me}=await requireSession(req,env);
   const team=await rows('SELECT id,name,role,desk,manager,active,joined'+(admin(me)?',email,expires':'')+' FROM staff');
   const member=id=>team.find(u=>u.id===Number(id));
   const rawId=b.id;
   const id=(rawId===undefined||rawId===null||rawId===''||rawId===0||rawId==='0')?0:Number(rawId);
   check(Number.isInteger(id) && id>=0,'Invalid record ID.',400);
   if(action==='dashboard'){
-    const stories=await rows('SELECT id,title,desk,writer,editor,stage,due,term,version,modified,link FROM stories WHERE ? OR writer=? OR (? AND desk=?) ORDER BY modified DESC,id DESC',+senior(me),me.id,+editor(me),me.desk);
+    const stories=await rows('SELECT id,title,summary,desk,writer,editor,stage,due,term,version,modified,link FROM stories WHERE ? OR writer=? OR (? AND desk=?) ORDER BY modified DESC,id DESC',+senior(me),me.id,+editor(me),me.desk);
     const notices=await rows('SELECT * FROM notices ORDER BY id DESC LIMIT 12');
     return {me,team,stories,notices,announcements:await inbox(db,me.id,editor(me)),roles,desks,mail:mailEnabled(env)};
   }
@@ -224,7 +338,7 @@ async function api(req,env,ctx){
     if(!s){
       const result=await db.batch([
         q('INSERT INTO stories(title,desk,term,writer,editor,due,stage,modified) VALUES(?,?,?,?,?,?,?,?)',title,desk,term,writer,reviewer.id,due,stage,now()),
-        q('INSERT INTO activity(story,actor,action,note,created) VALUES(last_insert_rowid(),?,?,?,?)',me.id,stage,note,now())
+        q('INSERT INTO activity(story,actor,action,note,created,snapshot) VALUES(last_insert_rowid(),?,?,?,?,?)',me.id,stage,note,now(),JSON.stringify({title,summary:'',body:''}))
       ]);
       await notify(env,assign?writer:reviewer.id,assign?'You have a new assignment.':'A pitch is waiting for review.');
       return {id:result[0].meta.last_row_id,version:1};
@@ -266,7 +380,7 @@ async function api(req,env,ctx){
   async function update(fields,recipient){
     const result=await db.batch([
       q('UPDATE stories SET '+Object.keys(fields).map(k=>k+'=?').join(',')+',version=version+1,modified=? WHERE id=? AND version=?',...Object.values(fields),now(),id,Number(b.version)||0),
-      q('INSERT INTO activity(story,actor,action,note,created,snapshot) SELECT ?,?,?,?,?,? WHERE changes()=1',id,me.id,fields.stage,note,now(),fields.body!==undefined?JSON.stringify(fields):null)
+      q('INSERT INTO activity(story,actor,action,note,created,snapshot) SELECT ?,?,?,?,?,? WHERE changes()=1',id,me.id,fields.stage,note,now(),fields.body!==undefined||fields.title!==undefined?JSON.stringify({title:s.title,summary:s.summary,body:s.body,...fields}):null)
     ]);
     check(result[0].meta.changes,'This story changed. Copy your text and reopen before saving.',409);
     if(recipient)await notify(env,recipient,'Story update — '+fields.stage);
@@ -281,6 +395,10 @@ export default {
       if(url.pathname==='/api') {
         const data=await api(req,env,ctx);
         res=data instanceof Response?data:Response.json(data);
+      }else if(url.pathname==='/api/staff/email'){
+        res=Response.json(await updateStaffEmail(req,env));
+      }else if(url.pathname==='/api/audit'){
+        res=Response.json(await auditLog(req,env));
       }else res=await env.ASSETS.fetch(req);
     }catch(e){
       if(e instanceof Response)res=e;

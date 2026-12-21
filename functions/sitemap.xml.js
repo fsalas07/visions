@@ -1,6 +1,6 @@
 // Builds /sitemap.xml on request from the article API, so every article
 // published through the CMS is listed automatically.
-import { SITE_URL, escapeXml, articleUrl } from './_lib/site.js';
+import { SITE_URL, escapeXml, safeUrl, absoluteUrl, articleUrl } from './_lib/site.js';
 import { fetchSectionList } from './_lib/api.js';
 
 const STATIC_PAGES = [
@@ -49,12 +49,15 @@ export async function onRequestGet({ waitUntil, env }) {
     ...articles.map(a => {
       const date = new Date(a.date);
       const lastmod = isNaN(date) ? '' : `<lastmod>${date.toISOString()}</lastmod>`;
-      return `  <url><loc>${escapeXml(articleUrl(a.section, a.slug))}</loc>${lastmod}</url>`;
+      const safeImg = safeUrl(a.image);
+      const absImg = safeImg ? absoluteUrl(safeImg) : '';
+      const imgTag = absImg ? `<image:image><image:loc>${escapeXml(absImg)}</image:loc></image:image>` : '';
+      return `  <url><loc>${escapeXml(articleUrl(a.section, a.slug))}</loc>${lastmod}${imgTag}</url>`;
     })
   ];
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${urls.join('\n')}
 </urlset>
 `;

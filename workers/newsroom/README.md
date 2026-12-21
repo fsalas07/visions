@@ -1,6 +1,6 @@
 # The Panther Vision newsroom
 
-Deploy this Worker independently of the Pages site. Use Wrangler from this folder. The production D1 database already has schema.sql, photos.sql, announcements.sql and passwords.sql applied. Do not commit staff data, database snapshots, invitation keys or secrets. Use a separate local database for tests.
+Deploy this Worker independently of the Pages site. Use Wrangler from this folder. The production D1 database already has schema.sql, photos.sql, announcements.sql and passwords.sql applied; apply the additive `indexes.sql` migration (`wrangler d1 execute panther-newsroom --remote --file=indexes.sql`) to add query indexes without altering existing tables. Do not commit staff data, database snapshots, invitation keys or secrets. Use a separate local database for tests.
 
 ## Access
 
@@ -9,6 +9,14 @@ Sign in using the email on the staff roster and a personal password. New staff r
 The browser uses PBKDF2-SHA256 (600,000 iterations) with a per-password salt before submitting a login proof over HTTPS. Treat proofs like passwords and never log request bodies. The Worker stores an HMAC verifier using PASSWORD_PEPPER. Keep this random secret stable across deployments. Losing or replacing it requires all staff to reset their passwords. Use a separate secret for local development.
 
 Administrators manage all other accounts. Advisors manage editors and staff. Editors-in-chief manage levels below them. Managing editors can oversee all stories. Section editors review their desk. Other staff see their own work. Staff names and reporting lines are visible to the team. Only administrators, advisors and editors-in-chief see colleagues' email addresses. Reassign open work and direct reports before deactivation. Use a consistent semester label to filter the archive.
+
+## Staff updates and review
+
+Administrators can change another staff member’s email under Staff → Manage. The update signs the member out everywhere and invalidates earlier password links. Confirm the address before requesting a new setup or reset message.
+
+Administrators and advisors can filter the Audit Log by story activity or mail delivery. Mail acceptance records the provider’s response. It does not confirm inbox delivery. The log omits message bodies and masks recipient addresses.
+
+Use Stories to filter assignments or Calendar to open a deadline. Compare revisions shows consecutive saved snapshots. Older snapshots may lack titles.
 
 ## Publishing and email
 
@@ -30,10 +38,10 @@ Use Node 23.7 or newer (`node --test *.test.mjs`) and an isolated Wrangler persi
    printf 'PASSWORD_PEPPER=%s\n' "$(openssl rand -hex 32)" > .dev.vars
    ```
 
-2. Initialize a fresh isolated local D1 database with the four SQL files:
+2. Initialize a fresh isolated local D1 database with the five SQL files:
 
    ```sh
-   for f in schema.sql photos.sql announcements.sql passwords.sql; do
+   for f in schema.sql photos.sql announcements.sql passwords.sql indexes.sql; do
      wrangler d1 execute panther-newsroom --local --persist-to .wrangler/local-dev --file="$f"
    done
    ```

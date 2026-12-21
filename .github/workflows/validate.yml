@@ -24,6 +24,7 @@ jobs:
           node-version: '24'
       - run: node .github/scripts/shell.mjs --check
       - run: node .github/scripts/build.mjs
+      - run: node .github/scripts/validate-data.mjs
       - run: |
           find . \( -path './.git' -o -path './.wrangler' -o -path './_archive' -o -path './_reference' -o -path './_migration' -o -path './node_modules' -o -path './published' -o -path '*/.wrangler' -o -path '*/node_modules' \) -prune \
             -o -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print0 |

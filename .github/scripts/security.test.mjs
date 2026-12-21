@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { SECURITY_HEADERS } from '../../functions/_lib/site.js';
 import { SECTIONS as API_SECTIONS } from '../../workers/visions-api/worker.js';
-import { escapeWorkflowCommand, validateStoryHtml } from './build.mjs';
+import { buildSearchIndexEntry, escapeWorkflowCommand, readingMinutes, toExcerpt, validateStoryHtml } from './build.mjs';
 import { SECTIONS as PUBLISH_SECTIONS } from './publish.mjs';
+import { validateDepartmentEvents } from './validate-data.mjs';
 
 function parseRootHeaders(content) {
   const lines = content.replaceAll('\r\n', '\n').split('\n');
@@ -73,22 +74,38 @@ test('build.mjs escapeWorkflowCommand escapes command separators and newlines', 
   assert.equal(escapeWorkflowCommand('a:b,c\n::error::x', false), 'a:b,c%0A::error::x');
 });
 
-test('assets/department-events.json has valid schema', () => {
-  const outer = JSON.parse(readFileSync('assets/department-events.json', 'utf8'));
-  assert.equal(typeof outer, 'object');
-  assert.equal(typeof outer.schedule, 'string');
-  const events = JSON.parse(outer.schedule);
-  assert(Array.isArray(events));
-  for (const ev of events) {
-    assert.equal(typeof ev.department, 'string');
-    assert.equal(typeof ev.title, 'string');
-    assert.equal(typeof ev.start, 'string');
-    assert.equal(typeof ev.end, 'string');
-    if (ev.url) {
-      const parsed = new URL(ev.url);
-      assert.equal(parsed.protocol, 'https:');
+test('build.mjs readingMinutes, toExcerpt, and search-index shape work cleanly', () => {
+  assert.equal(readingMinutes(''), 1);
+  assert.equal(readingMinutes('word '.repeat(440)), 2);
+  const exc = toExcerpt('**Bold** [link](https://example.com) ' + 'story '.repeat(80), 300);
+  assert(!exc.includes('**'));
+  assert(!exc.includes('https://example.com'));
+  assert(exc.length <= 301 && exc.endsWith('…'));
+
+  const entry = buildSearchIndexEntry({
+    slug: 'test-slug', section: 'news', title: 'Test', url: '/news/test-slug',
+    date: '2026-12-10T12:00:00Z', author: 'Reporter', tags: ['campus'], summary: 'Sum', image: ''
+  }, 2, 'Excerpt');
+  assert.deepEqual(Object.keys(entry).sort(), ['a', 'd', 'g', 'i', 'k', 'm', 'r', 's', 't', 'u', 'x']);
+
+  if (existsSync('published/search-index.json')) {
+    const idx = JSON.parse(readFileSync('published/search-index.json', 'utf8'));
+    assert(Array.isArray(idx) && idx.length > 0);
+    for (const item of idx.slice(0, 10)) {
+      assert.deepEqual(Object.keys(item).sort(), ['a', 'd', 'g', 'i', 'k', 'm', 'r', 's', 't', 'u', 'x']);
+      assert(item.r >= 1);
     }
   }
+});
+
+test('assets/department-events.json has valid schema and validator rejects unsafe URLs', () => {
+  validateDepartmentEvents(readFileSync('assets/department-events.json', 'utf8'));
+  assert.throws(() => validateDepartmentEvents(JSON.stringify({
+    schedule: JSON.stringify([{ department: 'Arts', title: 'Bad', start: '2027-01-01', end: '2027-01-01', url: 'javascript:alert(1)' }])
+  })));
+  assert.throws(() => validateDepartmentEvents(JSON.stringify({
+    schedule: JSON.stringify([{ department: 'Arts', title: 'Bad', start: '2027-01-02', end: '2027-01-01' }])
+  })));
 });
 
 test('.gitignore excludes handoff notes and local secret patterns', () => {

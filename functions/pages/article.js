@@ -7,19 +7,14 @@
 import { publishedSection } from '../_lib/api.js';
 import { marked } from '../_lib/marked.esm.js';
 import { sanitizeArticleHtml } from '../_lib/sanitize.js';
-import { SITE_NAME, API_URL, escapeHtml, safeUrl, articleUrl, absoluteUrl, withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
+import { lookupArticleRedirect } from '../_lib/redirects.js';
+import { SITE_URL, SITE_NAME, API_URL, SSR_CACHE_CONTROL, escapeHtml, safeUrl, articleUrl, absoluteUrl, withSecurityHeaders, fetchStaticPage } from '../_lib/site.js';
 import { EDITORIAL_SECTIONS, sectionLabel, smartQuotes, isImageResizeHost, cappedSrc, resizeBodyImages } from '../_lib/render.js';
-
-// Keep existing links to articles that moved from Off-Campus to News.
-const MOVED_TO_NEWS = new Set([
-  'marcal-job-fair-pccc-2019',
-  'marcal-paper-mill-fire-2019'
-]);
 
 // Mirrors readingMinutes in js/main.js.
 function readingMinutes(body) {
   const words = String(body || '').replace(/<[^>]*>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.round(words / 200));
+  return Math.max(1, Math.round(words / 220));
 }
 
 // Mirrors articleExtras in js/main.js: correction, author box, tags, share links, and the
@@ -82,6 +77,7 @@ function notFound(page) {
     .transform(page);
   const response = new Response(out.body, { status: 404, headers: out.headers });
   response.headers.delete('ETag');
+  response.headers.set('Cache-Control', 'no-store');
   return withSecurityHeaders(response);
 }
 
@@ -100,10 +96,11 @@ export async function onRequestGet({ request, next, env, params = {} }) {
   if (![...EDITORIAL_SECTIONS, 'memorial'].includes(section) || !slug || slug.length > 200 ||
       /[\\/]|^\.+$/.test(slug)) return notFound(await pageForStory());
 
-  if (section === 'off-campus' && MOVED_TO_NEWS.has(slug)) {
+  const redirectTarget = lookupArticleRedirect(section, slug);
+  if (redirectTarget) {
     return withSecurityHeaders(new Response(null, {
       status: 301,
-      headers: { Location: `/${encodeURIComponent('news')}/${encodeURIComponent(slug)}` }
+      headers: { Location: redirectTarget }
     }));
   }
 
@@ -127,15 +124,22 @@ export async function onRequestGet({ request, next, env, params = {} }) {
   } catch { /* Try the published copy below. */ }
   if (!a?.title) {
     const stories = await publishedSection(env, section);
-    if (!stories) return withSecurityHeaders(new Response(page.body, page));
+    if (!stories) {
+      const fallback = withSecurityHeaders(new Response(page.body, page));
+      fallback.headers.set('Cache-Control', 'no-store');
+      return fallback;
+    }
     a = stories.find(story => story.slug === slug);
     if (!a) return notFound(page);
   }
   // The live API can predate new CMS fields. Only merge matching deployment metadata.
-  if (a.image_credit === undefined) {
+  if (a.image_credit === undefined || !a.r) {
     const list = await publishedSection(env, section, true);
     const entry = list?.find(item => item.slug === slug && item.image === a.image);
-    if (entry) a.image_credit = entry.image_credit;
+    if (entry) {
+      a.image_credit ??= entry.image_credit;
+      if (entry.date === a.date) a.r ??= entry.r;
+    }
   }
   a.title = smartQuotes(a.title);
 
@@ -167,6 +171,21 @@ export async function onRequestGet({ request, next, env, params = {} }) {
     ...(image && { image: [image] })
   };
 
+  const sectionName = section === 'arts-culture'
+    ? 'Arts & Culture'
+    : section === 'memorial'
+      ? 'Obituary'
+      : section.replaceAll('-', ' ').replace(/\b[a-z]/g, c => c.toUpperCase());
+  const sectionHref = section === 'memorial' ? `${SITE_URL}/pages/obituary` : `${SITE_URL}/pages/${encodeURIComponent(section)}`;
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+      { '@type': 'ListItem', position: 2, name: sectionName, item: sectionHref },
+      { '@type': 'ListItem', position: 3, name: a.title, item: canonical }
+    ]
+  };
   const imageAlt = a.image_caption?.trim() || a.title;
   const meta = `
     ${summary ? `<meta name="description" content="${escapeHtml(summary)}" />` : ''}
@@ -189,6 +208,7 @@ export async function onRequestGet({ request, next, env, params = {} }) {
     ${summary ? `<meta name="twitter:description" content="${escapeHtml(summary)}" />` : ''}
     ${image ? `<meta name="twitter:image" content="${escapeHtml(image)}" />` : ''}
     <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
+    <script type="application/ld+json">${JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c')}</script>
   `;
 
   // Same structure as the template in renderArticlePage() (js/main.js).
@@ -203,7 +223,7 @@ export async function onRequestGet({ request, next, env, params = {} }) {
     <span class="section-tag">${sectionLabel(section)}</span>
     <h1 id="article-headline">${escapeHtml(a.title)}</h1>
     ${showDeck ? `<p id="article-subheadline">${escapeHtml(summary)}</p>` : ''}
-    <p class="author-meta"><span class="article-author">By <a href="${escapeHtml(`/pages/author?name=${encodeURIComponent(a.author)}`)}">${escapeHtml(a.author)}</a></span>${date ? ` <span class="meta-divider">|</span> <span class="article-date">${date}</span>` : ''} <span class="meta-divider">|</span> <span class="article-reading-time">${readingMinutes(a.body)} min read</span></p>
+    <p class="author-meta"><span class="article-author">By <a href="${escapeHtml(`/pages/author?name=${encodeURIComponent(a.author)}`)}">${escapeHtml(a.author)}</a></span>${date ? ` <span class="meta-divider">|</span> <span class="article-date">${date}</span>` : ''} <span class="meta-divider">|</span> <span class="article-reading-time">${Number.isInteger(a.r) && a.r > 0 ? a.r : readingMinutes(a.body)} min read</span></p>
     ${safeImage ? `<div id="article-hero-img">
       <figure>
         <img src="${escapeHtml(cappedSrc(safeImage, resizeImages))}" alt="${escapeHtml(imageAlt)}" fetchpriority="high" />
@@ -224,6 +244,7 @@ export async function onRequestGet({ request, next, env, params = {} }) {
 
   const response = new Response(out.body, out);
   response.headers.delete('ETag');
+  response.headers.set('Cache-Control', SSR_CACHE_CONTROL);
   return withSecurityHeaders(response);
 }
 

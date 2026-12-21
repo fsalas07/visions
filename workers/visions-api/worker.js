@@ -367,6 +367,13 @@ async function handle(request, env) {
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
   const url = new URL(request.url);
+  if (url.pathname === '/health') {
+    const hasToken = Boolean(env?.GITHUB_TOKEN);
+    return new Response(JSON.stringify({ ok: hasToken, bindings: { GITHUB_TOKEN: hasToken } }), {
+      status: hasToken ? 200 : 503,
+      headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' }
+    });
+  }
   const section = url.searchParams.get('section');
   const slug = url.searchParams.get('slug');
 
@@ -439,6 +446,7 @@ function buildCacheKey(request) {
 // Cache API does nothing, and the in-memory cache above is all there is.
 async function handleWithEdgeCache(request, env, ctx) {
   if (request.method !== 'GET') return handle(request, env);
+  if (new URL(request.url).pathname === '/health') return handle(request, env);
   const cache = caches.default;
   const cacheKey = buildCacheKey(request);
   const hit = await cache.match(cacheKey);

@@ -4,3 +4,4 @@ Disallow: /admin/
 Disallow: /published/
 
 Sitemap: https://thepanthervision.com/sitemap.xml
+Sitemap: https://thepanthervision.com/news-sitemap.xml

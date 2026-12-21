@@ -327,3 +327,84 @@ test('desk.js escapes helper attrs, screens decap fields, parses bad snapshots s
   assert.match(src, /if\(!blob\)throw Error/);
   assert.match(src, /function revokePhoto\(\)/);
 });
+
+function staffRequest(fixture, person, path, body) {
+  const headers = { Origin: ORIGIN, 'Content-Type': 'application/json' };
+  if (person) headers.Cookie = '__Host-newsroom=' + fixture.tokens[person];
+  const init = body ? {method:'POST', body:JSON.stringify(body), headers} : {headers};
+  return worker.fetch(new Request(ORIGIN + path, init), fixture.env, {waitUntil() {}});
+}
+
+test('newsroom indexes are additive and idempotent', t => {
+  const {db} = makeFixture();
+  t.after(() => db.close());
+  const sql = readFileSync(new URL('indexes.sql', import.meta.url), 'utf8');
+  const count = () => db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='index'").get().n;
+  const before = count();
+  db.exec(sql);
+  db.exec(sql);
+  assert.equal(count(), before + 6);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM staff').get().n, 6);
+});
+
+test('only administrators can change a different staff email and revoke sessions and reset links', async t => {
+  const f = makeFixture(), {db, post, tokens} = f;
+  t.after(() => db.close());
+  const change = (person, email, id=6) => staffRequest(f, person, '/api/staff/email', {id,email});
+  const address = 'Updated@example.test';
+  assert.equal((await change(null,address)).status,401);
+  for (const id of [2,3,4,6]) assert.equal((await change(id,address)).status,403);
+  assert.equal((await change(1,address,1)).status,403);
+  assert.equal((await change(1,'ADMIN@example.test')).status,409);
+  assert.equal((await change(1,'bad\n@example.test')).status,400);
+  db.exec("INSERT INTO password_links VALUES ('private',6,0,1,2)");
+  assert.equal((await post({action:'dashboard'},{cookie:tokens[6]})).status,200);
+  assert.equal((await change(1,address)).status,200);
+  const target = db.prepare('SELECT email,epoch FROM staff WHERE id=6').get();
+  assert.equal(target.email,'updated@example.test');
+  assert.equal(target.epoch,1);
+  assert.equal(db.prepare('SELECT * FROM password_links WHERE person=6').get(),undefined);
+  assert.equal((await post({action:'dashboard'},{cookie:tokens[6]})).status,401);
+  assert.equal((await post({action:'dashboard'},{cookie:tokens[2]})).status,200);
+  const audit = await (await staffRequest(f,2,'/api/audit')).json();
+  assert.equal(audit.events[0].action,'Staff email updated');
+  assert(!JSON.stringify(audit).includes('@example.test'));
+});
+
+test('audit is restricted, redacted and paginates mixed events exactly once', async t => {
+  const f=makeFixture(), {db}=f;
+  t.after(() => db.close());
+  db.exec(`
+    UPDATE staff SET role='Contributor' WHERE id=6;
+    INSERT INTO activity(actor,action,note,created,snapshot) VALUES
+      (4,'Comment','private comment',30,'private copy'),(6,'Submitted','',20,NULL);
+    INSERT INTO mail(person,reason,dedup,sent) VALUES
+      (6,'private body','private token',40),(4,'private body','private key',30),
+      (6,'another private body','private id',NULL);
+    INSERT INTO mail_attempts VALUES (1,2,30);
+  `);
+  const get=(person,q='')=>staffRequest(f,person,'/api/audit?'+q);
+  assert.equal((await get(null)).status,401);
+  for(const person of [3,4,6])assert.equal((await get(person)).status,403);
+  for(const q of ['type=other','limit=-1','before=bad'])assert.equal((await get(1,q)).status,400);
+  const response=await get(2,'limit=500');
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  const all=await response.json();
+  assert.equal(all.limit,100);
+  assert.equal(all.events.length,5);
+  assert.equal(all.events[0].attempts,2);
+  assert.doesNotMatch(JSON.stringify(all),/private|writer@example|cred-|test-pepper/);
+  for(const type of ['all','story','mail']){
+    const rows=[];
+    let before='';
+    do {
+      const page=await (await get(1,new URLSearchParams({type,limit:1,...(before?{before}:{})}))).json();
+      assert.equal(page.events.length,1);
+      rows.push(...page.events);
+      assert(rows.length<=5);
+      before=page.nextBefore;
+    } while(before);
+    assert.deepEqual(rows,all.events.filter(e=>type==='all'||e.source===type));
+  }
+});

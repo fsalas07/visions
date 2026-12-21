@@ -3,7 +3,7 @@
 // data-ssr, which tells js/main.js to leave the page alone. If every section
 // fails to load, the static page goes out unchanged and js/main.js builds it
 // in the browser; if only some sections fail, SSR proceeds with the rest.
-import { withSecurityHeaders, fetchStaticPage } from './_lib/site.js';
+import { SSR_CACHE_CONTROL, withSecurityHeaders, uncachedPage, fetchStaticPage } from './_lib/site.js';
 import { fetchSectionList } from './_lib/api.js';
 import { EDITORIAL_SECTIONS, renderHome, tickerData, smartQuotes, isImageResizeHost } from './_lib/render.js';
 
@@ -15,7 +15,7 @@ export async function onRequestGet({ request, next, waitUntil, env }) {
     Promise.allSettled(EDITORIAL_SECTIONS.map(section => fetchSectionList(section, waitUntil, env)))
   ]);
   const lists = settled.map(r => (r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : null));
-  if (!page.ok || lists.every(list => !list)) return withSecurityHeaders(new Response(page.body, page));
+  if (!page.ok || lists.every(list => !list)) return uncachedPage(page);
 
   // "Hidden" (CMS Homepage Priority) keeps a story off the homepage.
   const sections = new Map(EDITORIAL_SECTIONS.map((name, i) => [name, (lists[i] || [])
@@ -47,6 +47,7 @@ export async function onRequestGet({ request, next, waitUntil, env }) {
   const out = rewriter.transform(page);
   const response = new Response(out.body, out);
   response.headers.delete('ETag');
+  response.headers.set('Cache-Control', lists.every(Boolean) ? SSR_CACHE_CONTROL : 'no-store');
   return withSecurityHeaders(response);
 }
 

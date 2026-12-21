@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const SQL_FILES = ['schema.sql', 'photos.sql', 'announcements.sql', 'passwords.sql'];
+const SQL_FILES = ['schema.sql', 'photos.sql', 'announcements.sql', 'passwords.sql', 'indexes.sql'];
 const DESKS = new Set([
   'news', 'sports', 'features', 'opinion', 'arts-culture',
   'off-campus', 'multimedia', 'data', 'campus-announcements'

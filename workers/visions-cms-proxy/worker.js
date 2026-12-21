@@ -253,6 +253,25 @@ var index_default = {
   async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
+      if (url.pathname === "/health") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return new Response("Method not allowed", {
+            status: 405,
+            headers: { ...BASE_HEADERS, Allow: "GET, HEAD" }
+          });
+        }
+        const bindings = {
+          GITHUB_OAUTH_ID: Boolean(env?.GITHUB_OAUTH_ID),
+          GITHUB_OAUTH_SECRET: Boolean(env?.GITHUB_OAUTH_SECRET),
+          OAUTH_ALLOWED_HOSTS: Boolean(env?.OAUTH_ALLOWED_HOSTS),
+          GITHUB_REPO_PRIVATE: env?.GITHUB_REPO_PRIVATE !== undefined
+        };
+        const ok = bindings.GITHUB_OAUTH_ID && bindings.GITHUB_OAUTH_SECRET;
+        return new Response(JSON.stringify({ ok, bindings }), {
+          status: ok ? 200 : 503,
+          headers: { ...BASE_HEADERS, "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
       if (url.pathname === "/auth" || url.pathname === "/callback") {
         if (request.method !== "GET") {
           return new Response("Method not allowed", {

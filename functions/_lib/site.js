@@ -2,6 +2,7 @@
 export const SITE_URL = 'https://thepanthervision.com';
 export const SITE_NAME = 'The Panther Vision';
 export const API_URL = 'https://visions-api.fabiansalas1233.workers.dev/';
+export const SSR_CACHE_CONTROL = 'public, max-age=0, s-maxage=300, stale-while-revalidate=600';
 
 export function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
@@ -13,14 +14,22 @@ export function escapeXml(s) {
   return escapeHtml(String(s ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ''));
 }
 
-export function hasTraversalOrBackslash(path) {
-  if (path.includes('\\') || /(^|\/)\.\.(\/|$)/.test(path)) return true;
-  try {
-    const decoded = decodeURIComponent(path);
-    return decoded.includes('\\') || /(^|\/)\.\.(\/|$)/.test(decoded);
-  } catch {
-    return true;
+export function cdataSafe(s) {
+  return String(s ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replaceAll(']]>', ']]]]><![CDATA[>');
+}
+
+export function decodedLocalPath(raw) {
+  let path=raw.split(/[?#]/)[0];
+  for(let pass=0;pass<=3;pass++){
+    if(path.startsWith('//') || /[\x00-\x1f\x7f\\?#]/.test(path) || /(^|\/)\.\.(\/|$)/.test(path)) return null;
+    if(!path.includes('%'))return path;
+    try { path=decodeURIComponent(path); } catch { return null; }
   }
+  return null;
+}
+
+export function hasTraversalOrBackslash(path) {
+  return path.includes('\\') || decodedLocalPath(path) === null;
 }
 
 // Validates href/src values from CMS/API data. Allows single-slash relative
@@ -56,6 +65,12 @@ export function absoluteUrl(path) {
   if (/^https?:\/\//i.test(val)) return safeUrl(val, { allowHttp: true });
   if (!val.startsWith('/') || val.startsWith('//') || hasTraversalOrBackslash(val)) return '';
   return SITE_URL + val;
+}
+
+export function uncachedPage(page) {
+  const response = new Response(page.body, page);
+  response.headers.set('Cache-Control', 'no-store');
+  return withSecurityHeaders(response);
 }
 
 export function withSecurityHeaders(response) {

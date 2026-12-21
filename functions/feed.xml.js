@@ -1,6 +1,6 @@
 // RSS feed at /feed.xml: the 30 newest stories across every section except
 // the memorial pages (which stay off the homepage too).
-import { SITE_URL, SITE_NAME, escapeXml, articleUrl } from './_lib/site.js';
+import { SITE_URL, SITE_NAME, escapeXml, cdataSafe, safeUrl, absoluteUrl, articleUrl } from './_lib/site.js';
 import { fetchSectionList } from './_lib/api.js';
 
 const SECTIONS = [
@@ -24,7 +24,19 @@ export async function onRequestGet({ waitUntil, env }) {
     .slice(0, 30);
 
   const items = articles.map(a => {
-    const link = escapeXml(articleUrl(a.section, a.slug));
+    const rawLink = articleUrl(a.section, a.slug);
+    const link = escapeXml(rawLink);
+    const safeImg = safeUrl(a.image);
+    const absImg = safeImg ? absoluteUrl(safeImg) : '';
+    const media = absImg ? `\n      <media:content url="${escapeXml(absImg)}" medium="image" />` : '';
+    const summaryText = String(a.summary || '').trim();
+    const excerptText = String(a.x || '').trim();
+    const contentParts = [];
+    if (absImg) contentParts.push(`<p><img src="${escapeXml(absImg)}" alt="${escapeXml(a.title)}" /></p>`);
+    if (summaryText) contentParts.push(`<p>${escapeXml(summaryText)}</p>`);
+    if (excerptText && excerptText !== summaryText) contentParts.push(`<p>${escapeXml(excerptText)}</p>`);
+    contentParts.push(`<p><a href="${link}">Read the full story at ${escapeXml(SITE_NAME)}</a></p>`);
+    const contentEncoded = cdataSafe(contentParts.join('\n'));
     return `    <item>
       <title>${escapeXml(a.title)}</title>
       <link>${link}</link>
@@ -32,12 +44,13 @@ export async function onRequestGet({ waitUntil, env }) {
       <pubDate>${new Date(a.time).toUTCString()}</pubDate>
       <dc:creator>${escapeXml(a.author)}</dc:creator>
       <category>${escapeXml(a.section)}</category>
-      <description>${escapeXml(a.summary)}</description>
+      <description>${escapeXml(a.summary)}</description>${media}
+      <content:encoded><![CDATA[${contentEncoded}]]></content:encoded>
     </item>`;
   });
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
     <title>${SITE_NAME}</title>
     <link>${SITE_URL}/</link>

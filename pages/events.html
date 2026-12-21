@@ -21,8 +21,8 @@
     <link rel="preconnect" href="https://visions-api.fabiansalas1233.workers.dev" crossorigin />
     <link rel="preload" href="/assets/fonts/pt-serif-400-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/assets/fonts/barlow-600-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="../css/style.css?v=24" />
-    <script src="/js/reading.js?v=2"></script>
+    <link rel="stylesheet" href="../css/style.css?v=25" />
+    <script src="/js/reading.js?v=3"></script>
     <noscript><link rel="stylesheet" href="/css/noscript.css?v=1" /></noscript>
   </head>
   <body>
@@ -91,17 +91,22 @@
             <button id="month-forward" aria-label="Next month">›</button>
           </div>
           <div id="days"></div>
-          <div class="calendar-actions"><button id="today">Today</button><button id="all-dates">Full month</button></div>
+          <div class="calendar-actions">
+            <button id="today" type="button">Today</button>
+            <button id="all-dates" type="button">Full month</button>
+            <button id="download-visible" type="button" disabled>Download visible (.ics)</button>
+          </div>
           <p class="calendar-note">All times are Eastern. Check with the organizer for changes before attending.</p>
           <p class="calendar-note"><a href="mailto:visions@pccc.edu?subject=Campus%20event&amp;body=Department%20or%20club%3A%0ATitle%3A%0ADate%20and%20time%20%28Eastern%29%3A%0ALocation%3A%0APublic%20link%3A">Submit a department event →</a><br>Attach a public .ics file or include the event details in your email.</p>
         </section>
         <section aria-labelledby="agenda-title">
           <h2 id="agenda-title">Upcoming events</h2>
+          <div id="event-filters" class="event-filters" role="group" aria-label="Filter events by department or category" hidden></div>
           <div id="agenda" aria-live="polite"></div>
         </section>
       </div>
     </main>
-    <script src="/js/events.js?v=2" defer></script>
+    <script src="/js/events.js?v=3" defer></script>
 
     <footer id="site-footer">
       <div id="footer-inner">
@@ -126,6 +131,9 @@
                 <a href="/pages/features">Features</a>
                 <a href="/pages/arts-culture">Arts & Culture</a>
                 <a href="/pages/off-campus">Off-Campus</a>
+                <a href="/pages/data">Data</a>
+                <a href="/pages/multimedia">Multimedia</a>
+                <a href="/pages/campus-announcements">Campus Announcements</a>
                 <a href="/pages/obituary">Obituary</a>
               </div>
             </details>
@@ -158,6 +166,6 @@
       </div>
     </footer>
 
-    <script src="../js/main.js?v=22"></script>
+    <script src="../js/main.js?v=23"></script>
   </body>
 </html>

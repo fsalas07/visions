@@ -20,6 +20,10 @@ const URL_ATTRS = new Set(['href', 'src', 'poster', 'cite', 'data']);
 const NAMED_ENTITIES = {
   tab: '\t', newline: '\n', colon: ':', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'"
 };
+const TEXT_ENTITIES = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+  rsquo: '\u2019', lsquo: '\u2018', rdquo: '\u201D', ldquo: '\u201C', mdash: '\u2014', ndash: '\u2013', hellip: '\u2026'
+};
 
 export function escapeWorkflowCommand(value, isProperty = false) {
   let out = String(value ?? '').replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
@@ -27,13 +31,13 @@ export function escapeWorkflowCommand(value, isProperty = false) {
   return out;
 }
 
-function decodeHtmlEntities(raw) {
+function decodeHtmlEntities(raw, map = NAMED_ENTITIES) {
   return String(raw ?? '').replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);?/gi, (match, ent) => {
     if (ent[0] === '#') {
       const code = ent[1].toLowerCase() === 'x' ? parseInt(ent.slice(2), 16) : parseInt(ent.slice(1), 10);
       return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
     }
-    return NAMED_ENTITIES[ent.toLowerCase()] ?? match;
+    return map[ent.toLowerCase()] ?? match;
   });
 }
 
@@ -50,6 +54,46 @@ function parseAttributes(attrText) {
     attrs.push({ name: m[1].toLowerCase(), value: m[2] ?? m[3] ?? m[4] ?? '' });
   }
   return attrs;
+}
+
+export function stripMarkdownToPlainText(markdown) {
+  const rendered = marked.parse(String(markdown ?? ''));
+  const stripped = rendered
+    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, ' ')
+    .replace(/<style\b[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ');
+  return decodeHtmlEntities(stripped, TEXT_ENTITIES).replace(/\s+/g, ' ').trim();
+}
+
+export function readingMinutes(bodyOrPlainText, alreadyPlain = false) {
+  const plain = alreadyPlain ? String(bodyOrPlainText ?? '').trim() : stripMarkdownToPlainText(bodyOrPlainText);
+  const words = plain ? plain.split(/\s+/).length : 0;
+  return Math.max(1, Math.round(words / 220));
+}
+
+export function toExcerpt(bodyOrPlainText, maxLen = 300, alreadyPlain = false) {
+  const plain = alreadyPlain ? String(bodyOrPlainText ?? '').replace(/\s+/g, ' ').trim() : stripMarkdownToPlainText(bodyOrPlainText);
+  if (plain.length <= maxLen) return plain;
+  const sliced = plain.slice(0, maxLen);
+  const space = sliced.lastIndexOf(' ');
+  const trimmed = space > maxLen * 0.6 ? sliced.slice(0, space) : sliced;
+  return trimmed.replace(/[\s,.;:–—-]+$/, '') + '…';
+}
+
+export function buildSearchIndexEntry(story, r, x) {
+  return {
+    s: story.slug,
+    k: story.section,
+    t: story.title,
+    u: story.url,
+    d: story.date,
+    a: story.author,
+    g: Array.isArray(story.tags) ? story.tags : [],
+    m: story.summary,
+    i: story.image,
+    r,
+    x
+  };
 }
 
 export function validateStoryHtml(html, context = 'story') {
@@ -121,6 +165,7 @@ function buildOutputs() {
   const outputs = new Map();
   outputs.set('marked.esm.js', readFileSync('functions/_lib/marked.esm.js'));
   const warnings = [];
+  const allIndexed = [];
   let count = 0;
   for (const section of SECTIONS) {
     const dir = `_articles/${section}`;
@@ -133,23 +178,36 @@ function buildOutputs() {
       if (!ALLOWED_PRIORITIES.has(story.homepage_priority)) {
         throw Error(`Check homepage_priority "${story.homepage_priority}" in ${dir}/${file}`);
       }
-      validateStoryHtml(marked.parse(story.body), `${dir}/${file}`);
+      const html = marked.parse(story.body);
+      validateStoryHtml(html, `${dir}/${file}`);
       // Flag likely import damage for editorial review. Poetry can intentionally break mid-sentence.
       if (/\w(?: of| the| to| and| with| through| at| like| for| in)\s*\n\s*\n[a-z]/m.test(story.body)) {
         warnings.push(`::warning file=${escapeWorkflowCommand(`${dir}/${file}`, true)}::${escapeWorkflowCommand('Check for a paragraph break in the middle of a sentence.')}`);
       }
-      return story;
-    }).sort((a, b) => byDateDesc(a, b) || a.slug.localeCompare(b.slug));
+      const plain = decodeHtmlEntities(
+        html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, ' ').replace(/<style\b[\s\S]*?<\/style\s*>/gi, ' ').replace(/<[^>]+>/g, ' '),
+        TEXT_ENTITIES
+      ).replace(/\s+/g, ' ').trim();
+      const r = readingMinutes(plain, true);
+      const x = toExcerpt(plain, 300, true);
+      return { story, r, x };
+    }).sort((a, b) => byDateDesc(a.story, b.story) || a.story.slug.localeCompare(b.story.slug));
+
     if (section === 'news') {
-      const ticker = stories.slice(0, 10).map(({ title, ticker_title, date, slug, tags, homepage_priority }) =>
+      const ticker = stories.slice(0, 10).map(({ story: { title, ticker_title, date, slug, tags, homepage_priority } }) =>
         ({ title, ticker_title, date, slug, tags, homepage_priority }));
       outputs.set('ticker.json', Buffer.from(JSON.stringify(ticker)));
     }
     count += stories.length;
-    outputs.set(`${section}.json`, Buffer.from(JSON.stringify(stories)));
-    outputs.set(`${section}-list.json`, Buffer.from(JSON.stringify(stories.map(({ body, ...fields }) => fields))));
+    outputs.set(`${section}.json`, Buffer.from(JSON.stringify(stories.map(({story, r}) => ({ ...story, r })))));
+    outputs.set(`${section}-list.json`, Buffer.from(JSON.stringify(stories.map(({ story: { body, ...fields }, r, x }) => ({ ...fields, r, x })))));
+    allIndexed.push(...stories);
   }
   if (!count) throw Error('No stories found');
+  const searchIndex = allIndexed
+    .sort((a, b) => byDateDesc(a.story, b.story) || a.story.section.localeCompare(b.story.section) || a.story.slug.localeCompare(b.story.slug))
+    .map(({ story, r, x }) => buildSearchIndexEntry(story, r, x));
+  outputs.set('search-index.json', Buffer.from(JSON.stringify(searchIndex)));
   return { outputs, warnings, count };
 }
 
